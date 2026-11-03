@@ -100,6 +100,40 @@ test('ticket detail retains case data, status options and accessible update and 
 	expect(html).toContain('id="ticket-comment"');
 });
 
+test('ticket detail renders populated follow-ups alongside its independent update form', () => {
+	const html = renderWorkspace('tickets/show', {
+		ticket: {
+			id: 7,
+			title: 'Printer issue',
+			description: null,
+			status: 'abierto',
+			priority: 'alta',
+			category: 'impresoras',
+			due_date: null,
+			store: null,
+			project: null,
+			assignee: null,
+			comments: [
+				{
+					id: 1,
+					body: 'Revisando impresora',
+					created_at: '2026-10-29T12:00:00Z',
+					user: { id: 2, name: 'Ana' },
+				},
+			],
+			activities: [],
+		},
+		stores: [],
+		projects: [],
+		teamMembers: [],
+	});
+	expect(html).toContain('Revisando impresora');
+	expect(html).toContain('Ana');
+	expect(html).not.toContain('Aún no hay seguimientos.');
+	expect(html.match(/<form\b/g)).toHaveLength(2);
+	expect(html).toContain('Guardar cambios');
+});
+
 test('project workspace preserves project metadata and team scoped detail links', () => {
 	const html = renderWorkspace('projects/index', {
 		projects: [

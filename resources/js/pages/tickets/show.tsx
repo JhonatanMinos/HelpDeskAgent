@@ -1,20 +1,13 @@
 import type { PageProps as InertiaPageProps } from '@inertiajs/core';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, MessageSquareText, Ticket as TicketIcon } from 'lucide-react';
+import { ArrowLeft, Ticket as TicketIcon } from 'lucide-react';
+import { TicketFollowUp, type TicketComment } from '@/components/tickets/ticket-follow-up';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCurrentTeam } from '@/hooks/use-current-team';
 import { index as ticketsIndex, update as updateTicket } from '@/routes/tickets';
-import comments from '@/routes/tickets/comments';
-
-interface TicketComment {
-	id: number;
-	body: string;
-	created_at: string;
-	user: { id: number; name: string };
-}
 
 interface TicketActivity {
 	id: number;
@@ -124,22 +117,11 @@ export default function TicketShow() {
 		due_date: ticket.due_date ?? '',
 	});
 
-	const commentForm = useForm({ body: '' });
-
 	const submitUpdate = (event: React.FormEvent) => {
 		event.preventDefault();
 
 		patch(updateTicket({ current_team: currentTeam.slug, ticket: ticket.id }).url, {
 			preserveScroll: true,
-		});
-	};
-
-	const submitComment = (event: React.FormEvent) => {
-		event.preventDefault();
-
-		commentForm.post(comments.store({ current_team: currentTeam.slug, ticket: ticket.id }).url, {
-			preserveScroll: true,
-			onSuccess: () => commentForm.reset('body'),
 		});
 	};
 
@@ -209,51 +191,11 @@ export default function TicketShow() {
 							</div>
 						</div>
 
-						<div className="min-w-0 rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-							<div className="mb-4 flex items-center gap-2">
-								<MessageSquareText className="size-4" />
-								<h2 className="font-semibold">Seguimiento</h2>
-							</div>
-
-							<form onSubmit={submitComment} className="space-y-3">
-								<label htmlFor="ticket-comment" className="text-sm font-medium">
-									Nuevo seguimiento
-								</label>
-								<Textarea
-									id="ticket-comment"
-									value={commentForm.data.body}
-									onChange={(event) => commentForm.setData('body', event.target.value)}
-									rows={4}
-									placeholder="Escribe una actualización o respuesta para el cliente..."
-								/>
-								{commentForm.errors.body && (
-									<p className="text-xs text-destructive">{commentForm.errors.body}</p>
-								)}
-								<Button type="submit" disabled={commentForm.processing}>
-									Agregar seguimiento
-								</Button>
-							</form>
-
-							<div className="mt-6 space-y-3">
-								{ticket.comments.length === 0 ? (
-									<div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-										Aún no hay seguimientos. Añade el primer comentario para registrar el avance.
-									</div>
-								) : (
-									ticket.comments.map((comment) => (
-										<div key={comment.id} className="rounded-lg border p-3">
-											<div className="mb-2 flex items-center justify-between text-sm">
-												<span className="font-medium">{comment.user.name}</span>
-												<span className="text-muted-foreground">
-													{new Date(comment.created_at).toLocaleString('es-MX')}
-												</span>
-											</div>
-											<p className="text-sm leading-6 whitespace-pre-wrap">{comment.body}</p>
-										</div>
-									))
-								)}
-							</div>
-						</div>
+						<TicketFollowUp
+							teamSlug={currentTeam.slug}
+							ticketId={ticket.id}
+							comments={ticket.comments}
+						/>
 
 						<div className="min-w-0 rounded-2xl border bg-card p-5 shadow-sm md:p-6">
 							<div className="mb-4 flex items-center gap-2">
