@@ -8,6 +8,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Validator;
 
 function ticketValidationDatabaseState(): string
 {
@@ -19,6 +20,43 @@ function ticketValidationDatabaseState(): string
 
     return hash('sha256', serialize($state));
 }
+
+test('ticket request rules preserve create and update validation semantics', function (string $requestClass, bool $update) {
+    $team = new Team;
+    $team->id = 42;
+    $request = new $requestClass;
+    $request->setRouteResolver(fn () => new class($team)
+    {
+        public function __construct(private Team $team) {}
+
+        public function parameter($name): ?Team
+        {
+            return $name === 'current_team' ? $this->team : null;
+        }
+    });
+
+    $rules = $request->rules();
+    $keys = ['title', 'description', 'category', 'priority'];
+    if ($update) {
+        $keys[] = 'status';
+    }
+    $keys = [...$keys, 'store_id', 'project_id', 'assigned_to', 'due_date'];
+
+    expect($request->authorize())->toBeTrue()
+        ->and(array_keys($rules))->toBe($keys)
+        ->and($rules['title'])->toBe($update ? ['sometimes', 'required', 'string', 'max:255'] : ['required', 'string', 'max:255'])
+        ->and($rules['description'])->toBe(['nullable', 'string'])
+        ->and($rules['due_date'])->toBe(['nullable', 'date']);
+
+    $empty = Validator::make([], $rules);
+    expect(array_keys($empty->errors()->messages()))->toBe($update ? [] : ['title', 'category', 'priority']);
+
+    $invalid = Validator::make(['title' => null, 'category' => 'invalid', 'priority' => 'invalid', 'status' => 'invalid'], $rules);
+    expect(array_keys($invalid->errors()->messages()))->toBe($update ? ['title', 'category', 'priority', 'status'] : ['title', 'category', 'priority']);
+
+    $nullable = Validator::make(['description' => null, 'store_id' => null, 'project_id' => null, 'assigned_to' => null, 'due_date' => null], $rules);
+    expect(array_keys($nullable->errors()->messages()))->toBe($update ? [] : ['title', 'category', 'priority']);
+})->with(['create' => [StoreTicketRequest::class, false], 'update' => [UpdateTicketRequest::class, true]]);
 
 test('ticket assignments stay inside the current team', function (string $operation, bool $sameTeam) {
     $team = Team::factory()->create();
