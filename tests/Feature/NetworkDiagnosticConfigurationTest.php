@@ -2,6 +2,7 @@
 
 use App\Services\NetworkDiagnosticService;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Process;
 
 beforeEach(function () {
@@ -71,6 +72,15 @@ test('a partial override retains the other configured ping option', function (?i
     'count only' => [null, 4, ['-c', '4', '-W', '5', '192.0.2.13']],
     'timeout only' => [1500, null, ['-c', '6', '-W', '2', '192.0.2.13']],
 ]);
+
+test('process timeout retains the warning and offline result', function () {
+    file_put_contents($this->pingScratch.'/ping', "#!/bin/sh\nexec /bin/sleep 5\n");
+    Log::shouldReceive('warning')->once()->with('Ping falló para 192.0.2.16', Mockery::on(
+        fn ($context) => isset($context['error']) && is_string($context['error']),
+    ));
+
+    expect((new NetworkDiagnosticService(0, 0))->pingIp('192.0.2.16'))->toBe(['is_online' => false, 'latency_ms' => null]);
+});
 
 test('ping preserves the minimum timeout', function (int $timeout) {
     config(['network.ping_timeout_ms' => $timeout, 'network.ping_count' => 2]);

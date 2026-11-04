@@ -2,10 +2,9 @@
 
 namespace App\Services;
 
+use App\Contracts\PingProbe;
 use App\Models\PingLog;
 use App\Models\Store;
-use Illuminate\Support\Facades\Log;
-use Symfony\Component\Process\Process;
 
 class NetworkDiagnosticService
 {
@@ -13,12 +12,15 @@ class NetworkDiagnosticService
 
     private readonly int $count;
 
-    public function __construct(?int $timeoutMs = null, ?int $count = null)
+    private readonly PingProbe $probe;
+
+    public function __construct(?int $timeoutMs = null, ?int $count = null, ?PingProbe $probe = null)
     {
         // Se resuelve el valor final ANTES de asignarlo, así la propiedad
         // readonly se asigna una sola vez y nunca se reescribe.
         $this->timeoutMs = $timeoutMs ?? (int) config('network.ping_timeout_ms', 800);
         $this->count = $count ?? (int) config('network.ping_count', 2);
+        $this->probe = $probe ?? new ProcessPingProbe;
     }
 
     /**
@@ -61,41 +63,13 @@ class NetworkDiagnosticService
     }
 
     /**
-     * Ping real vía Symfony\Process (nunca shell_exec/exec crudo, por
-     * riesgo de inyección de comandos si algún día la IP viene de input).
+     * Ping a través del probe configurado.
      *
      * @return array{is_online: bool, latency_ms: int|null}
      */
     public function pingIp(string $ip): array
     {
-        $timeoutSeconds = max(1, (int) ceil($this->timeoutMs / 1000));
-
-        $process = new Process([
-            'ping',
-            '-c',
-            (string) $this->count,
-            '-W',
-            (string) $timeoutSeconds,
-            $ip,
-        ]);
-        $process->setTimeout($timeoutSeconds * $this->count + 2);
-
-        try {
-            $process->run();
-        } catch (\Throwable $e) {
-            Log::warning("Ping falló para {$ip}", ['error' => $e->getMessage()]);
-
-            return ['is_online' => false, 'latency_ms' => null];
-        }
-
-        $isOnline = $process->isSuccessful();
-        $latency = null;
-
-        if ($isOnline && preg_match('/time[=<]([\d.]+)\s*ms/', $process->getOutput(), $m)) {
-            $latency = (int) round((float) $m[1]);
-        }
-
-        return ['is_online' => $isOnline, 'latency_ms' => $latency];
+        return $this->probe->ping($ip, $this->timeoutMs, $this->count);
     }
 
     /**
