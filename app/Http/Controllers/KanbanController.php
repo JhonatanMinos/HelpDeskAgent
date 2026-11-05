@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\TaskFields;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Team;
@@ -23,22 +24,14 @@ class KanbanController extends Controller
         abort_unless($project->team_id === $current_team->id, 403);
         $data = $request->validate([
             'boards_column_id' => ['required', Rule::exists('boards_columns', 'id')->where('project_id', $project->id)],
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'priority' => ['required', 'in:baja,media,alta'],
-            'due_date' => ['nullable', 'date'],
-            'assigned_to' => ['nullable', Rule::exists('team_members', 'user_id')->where('team_id', $current_team->id)],
+            ...TaskFields::rules($current_team, forUpdate: false),
         ]);
 
         $maxOrder = Task::where('boards_column_id', $data['boards_column_id'])->max('order') ?? -1;
 
         $project->task()->create([
             'boards_column_id' => $data['boards_column_id'],
-            'title' => $data['title'],
-            'description' => $data['description'] ?? null,
-            'priority' => $data['priority'],
-            'limit_date' => $data['due_date'] ?? null,
-            'assigned_to' => $data['assigned_to'] ?? null,
+            ...TaskFields::attributes($data),
             'order' => $maxOrder + 1,
         ]);
 

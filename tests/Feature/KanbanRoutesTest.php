@@ -110,6 +110,27 @@ class KanbanRoutesTest extends TestCase
         $this->assertDatabaseMissing('tasks', ['title' => 'Protected task']);
     }
 
+    public function test_task_creation_reports_validation_errors_in_field_and_rule_order(): void
+    {
+        [$user, $team] = $this->teamWithOwner();
+        $project = $this->projectFor($team, $user);
+
+        $response = $this->actingAs($user)->postJson(
+            route('dev.tasks.store', ['current_team' => $team->slug, 'project' => $project->id]),
+            ['boards_column_id' => 999999, 'title' => '', 'description' => [], 'priority' => 'urgent', 'due_date' => 'invalid', 'assigned_to' => 'invalid'],
+        );
+
+        $response->assertUnprocessable()->assertJsonPath('errors', [
+            'boards_column_id' => ['The selected boards column id is invalid.'],
+            'title' => ['The title field is required.'],
+            'description' => ['The description field must be a string.'],
+            'priority' => ['The selected priority is invalid.'],
+            'due_date' => ['The due date field must be a valid date.'],
+            'assigned_to' => ['The selected assigned to is invalid.'],
+        ]);
+        $this->assertDatabaseCount('tasks', 0);
+    }
+
     public function test_column_creation_is_denied_for_a_project_outside_the_route_team(): void
     {
         [$user, $team] = $this->teamWithOwner();

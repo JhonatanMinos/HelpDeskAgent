@@ -99,6 +99,28 @@ class TaskActionsTest extends TestCase
         $this->assertSame($before, $this->state());
     }
 
+    public function test_edit_reports_validation_errors_in_field_and_rule_order(): void
+    {
+        $before = $this->state();
+        $this->actingAs($this->user)->patchJson($this->url(), [
+            'title' => '', 'description' => [], 'priority' => 'urgent', 'due_date' => 'invalid', 'assigned_to' => 'invalid',
+        ])->assertUnprocessable()->assertJsonPath('errors', [
+            'title' => ['The title field is required.'],
+            'description' => ['The description field must be a string.'],
+            'priority' => ['The selected priority is invalid.'],
+            'due_date' => ['The due date field must be a valid date.'],
+            'assigned_to' => ['The assigned to field must be an integer.'],
+        ]);
+        $this->assertSame($before, $this->state());
+    }
+
+    public function test_omitting_optional_fields_clears_them_on_edit(): void
+    {
+        $this->actingAs($this->user)->patchJson($this->url(), ['title' => 'Edited', 'priority' => 'alta'])
+            ->assertRedirect($this->boardUrl());
+        $this->assertDatabaseHas('tasks', ['id' => $this->task->id, 'description' => null, 'limit_date' => null, 'assigned_to' => null]);
+    }
+
     public function test_archive_hides_a_task_without_deleting_it_and_restore_returns_it_to_its_column(): void
     {
         $before = $this->task->fresh()->getAttributes();

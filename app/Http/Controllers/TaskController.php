@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\TaskFields;
 use App\Models\Task;
 use App\Models\Team;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -18,21 +18,9 @@ class TaskController extends Controller
     {
         $this->ensureTeam($current_team, $task);
 
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'priority' => ['required', Rule::in(['baja', 'media', 'alta'])],
-            'due_date' => ['nullable', 'date'],
-            'assigned_to' => ['nullable', 'integer', Rule::exists('team_members', 'user_id')->where('team_id', $current_team->id)],
-        ]);
+        $data = $request->validate(TaskFields::rules($current_team, forUpdate: true));
 
-        $task->update([
-            'title' => $data['title'],
-            'description' => $data['description'] ?? null,
-            'priority' => $data['priority'],
-            'limit_date' => $data['due_date'] ?? null,
-            'assigned_to' => $data['assigned_to'] ?? null,
-        ]);
+        $task->update(TaskFields::attributes($data));
 
         return $this->toBoard($current_team, $task, 'Tarea actualizada.');
     }
