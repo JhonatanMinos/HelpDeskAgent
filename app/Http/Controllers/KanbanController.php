@@ -2,15 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\MoveKanbanTask;
 use App\Http\Requests\TaskFields;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Team;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * \App\Http\Controllers\KanbanController
@@ -42,7 +41,7 @@ class KanbanController extends Controller
      * Recibe la columna destino y el nuevo orden de TODAS las tarjetas de
      * esa columna tras un drag & drop, y lo persiste en un solo request.
      */
-    public function moveTask(Team $current_team, Task $task, Request $request): RedirectResponse
+    public function moveTask(Team $current_team, Task $task, Request $request, MoveKanbanTask $moveKanbanTask): RedirectResponse
     {
         abort_unless($task->project()->where('team_id', $current_team->id)->exists(), 403);
         abort_if($task->archived_at !== null, 404);
@@ -64,38 +63,7 @@ class KanbanController extends Controller
             ],
         ]);
 
-        $orderedTaskIds = array_map('intval', $data['ordered_task_ids']);
-        $otherTaskIds = array_diff($orderedTaskIds, [$task->id]);
-
-        if (! in_array($task->id, $orderedTaskIds, true)) {
-            throw ValidationException::withMessages([
-                'ordered_task_ids' => 'The moved task must be included in the ordered task list.',
-            ]);
-        }
-
-        $hasTaskOutsideDestination = Task::query()
-            ->where('project_id', $task->project_id)
-            ->whereIn('id', $otherTaskIds)
-            ->where('boards_column_id', '!=', $data['boards_column_id'])
-            ->exists();
-
-        if ($hasTaskOutsideDestination) {
-            throw ValidationException::withMessages([
-                'ordered_task_ids' => 'The ordered tasks must belong to the destination column.',
-            ]);
-        }
-
-        DB::transaction(function () use ($data, $orderedTaskIds, $task): void {
-            $task->update(['boards_column_id' => $data['boards_column_id']]);
-
-            foreach ($orderedTaskIds as $index => $taskId) {
-                Task::query()
-                    ->where('project_id', $task->project_id)
-                    ->where('boards_column_id', $data['boards_column_id'])
-                    ->whereKey($taskId)
-                    ->update(['order' => $index]);
-            }
-        });
+        $moveKanbanTask->execute($task, $data);
 
         return back();
     }

@@ -248,6 +248,78 @@ class KanbanRoutesTest extends TestCase
         $this->assertDatabaseHas('tasks', ['id' => $sibling->id, 'boards_column_id' => $destinationColumn->id, 'order' => 1]);
     }
 
+    public function test_partial_move_leaves_omitted_destination_and_source_tasks_unchanged(): void
+    {
+        [$user, $team] = $this->teamWithOwner();
+        $project = $this->projectFor($team, $user);
+        $source = $this->columnFor($project, 'Source');
+        $destination = $this->columnFor($project, 'Destination');
+        $task = $this->taskFor($project, $source, 'Moved');
+        $sourceSibling = $this->taskFor($project, $source, 'Source sibling');
+        $omitted = $this->taskFor($project, $destination, 'Omitted');
+        $sourceSibling->update(['order' => 4]);
+
+        $this->actingAs($user)->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
+            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id],
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'boards_column_id' => $destination->id, 'order' => 0]);
+        $this->assertDatabaseHas('tasks', ['id' => $omitted->id, 'boards_column_id' => $destination->id, 'order' => 0]);
+        $this->assertDatabaseHas('tasks', ['id' => $sourceSibling->id, 'boards_column_id' => $source->id, 'order' => 4]);
+    }
+
+    public function test_same_column_move_reorders_only_the_submitted_tasks(): void
+    {
+        [$user, $team] = $this->teamWithOwner();
+        $project = $this->projectFor($team, $user);
+        $column = $this->columnFor($project);
+        $task = $this->taskFor($project, $column, 'Moved');
+        $sibling = $this->taskFor($project, $column, 'Sibling');
+        $omitted = $this->taskFor($project, $column, 'Omitted');
+        $omitted->update(['order' => 7]);
+
+        $this->actingAs($user)->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
+            'boards_column_id' => $column->id, 'ordered_task_ids' => [(string) $sibling->id, (string) $task->id],
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('tasks', ['id' => $sibling->id, 'order' => 0]);
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'order' => 1]);
+        $this->assertDatabaseHas('tasks', ['id' => $omitted->id, 'order' => 7]);
+    }
+
+    public function test_move_requires_the_moved_task_in_the_ordered_list(): void
+    {
+        [$user, $team] = $this->teamWithOwner();
+        $project = $this->projectFor($team, $user);
+        $source = $this->columnFor($project, 'Source');
+        $destination = $this->columnFor($project, 'Destination');
+        $task = $this->taskFor($project, $source, 'Moved');
+        $sibling = $this->taskFor($project, $destination, 'Sibling');
+
+        $this->actingAs($user)->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
+            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$sibling->id],
+        ])->assertUnprocessable()->assertJsonPath('errors.ordered_task_ids.0', 'The moved task must be included in the ordered task list.');
+
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'boards_column_id' => $source->id, 'order' => 0]);
+    }
+
+    public function test_move_rejects_other_tasks_outside_the_destination_column(): void
+    {
+        [$user, $team] = $this->teamWithOwner();
+        $project = $this->projectFor($team, $user);
+        $source = $this->columnFor($project, 'Source');
+        $destination = $this->columnFor($project, 'Destination');
+        $task = $this->taskFor($project, $source, 'Moved');
+        $sibling = $this->taskFor($project, $source, 'Source sibling');
+
+        $this->actingAs($user)->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
+            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id, $sibling->id],
+        ])->assertUnprocessable()->assertJsonPath('errors.ordered_task_ids.0', 'The ordered tasks must belong to the destination column.');
+
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'boards_column_id' => $source->id, 'order' => 0]);
+        $this->assertDatabaseHas('tasks', ['id' => $sibling->id, 'boards_column_id' => $source->id, 'order' => 0]);
+    }
+
     public function test_new_task_is_visible_on_its_board_before_the_archive_migration(): void
     {
         $migration = require database_path('migrations/2026_10_29_000001_add_archived_at_to_tasks_table.php');
