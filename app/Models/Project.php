@@ -37,7 +37,7 @@ class Project extends Model
 {
     protected function casts(): array
     {
-        return ['estimated_date_delivery' => 'date'];
+        return ['estimated_date_delivery' => 'date', 'board_revision' => 'integer'];
     }
 
     /** @return HasMany<BoardColumn, $this> */

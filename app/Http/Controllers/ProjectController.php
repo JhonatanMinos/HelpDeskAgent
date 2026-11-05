@@ -69,14 +69,25 @@ class ProjectController extends Controller
         abort_unless($project->team_id === $current_team->id, 404);
         $archivingAvailable = Task::supportsArchiving();
 
-        return Inertia::render('projects/show', [
-            'project' => $project,
-            'columns' => $project->columns()->with([
+        // Read the revision on both sides of the multi-query snapshot. A writer
+        // commits its revision and changes together, so mismatches must retry.
+        $attempts = 0;
+        do {
+            abort_if(++$attempts > 10, 503, 'Board is changing; please retry.');
+            $project = Project::whereKey($project->id)->firstOrFail();
+            $revision = $project->board_revision;
+            $columns = $project->columns()->with([
                 'tasks' => fn ($q) => $q->when($archivingAvailable, fn ($tasks) => $tasks->whereNull('archived_at'))
                     ->with('assignee:id,name')->orderBy('order'),
-            ])->get(),
-            'archivedTasks' => $archivingAvailable ? $project->task()->whereNotNull('archived_at')
-                ->with(['assignee:id,name', 'column:id,name'])->latest('archived_at')->get() : [],
+            ])->get();
+            $archivedTasks = $archivingAvailable ? $project->task()->whereNotNull('archived_at')
+                ->with(['assignee:id,name', 'column:id,name'])->latest('archived_at')->get() : [];
+        } while ($revision !== (int) Project::whereKey($project->id)->value('board_revision'));
+
+        return Inertia::render('projects/show', [
+            'project' => $project,
+            'columns' => $columns,
+            'archivedTasks' => $archivedTasks,
             'taskArchivingAvailable' => $archivingAvailable,
             'members' => $current_team->members()->select('users.id', 'users.name')->get(),
         ]);

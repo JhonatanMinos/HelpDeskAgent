@@ -8,7 +8,9 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\BoardRevision;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -240,7 +242,7 @@ class KanbanRoutesTest extends TestCase
 
         $response = $this->actingAs($user)->patchJson(
             route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]),
-            ['boards_column_id' => $destinationColumn->id, 'ordered_task_ids' => [$task->id, $sibling->id]],
+            ['boards_column_id' => $destinationColumn->id, 'ordered_task_ids' => [$task->id, $sibling->id], 'board_revision' => 0],
         );
 
         $response->assertRedirect();
@@ -248,7 +250,7 @@ class KanbanRoutesTest extends TestCase
         $this->assertDatabaseHas('tasks', ['id' => $sibling->id, 'boards_column_id' => $destinationColumn->id, 'order' => 1]);
     }
 
-    public function test_partial_move_leaves_omitted_destination_and_source_tasks_unchanged(): void
+    public function test_partial_move_is_rejected_without_changing_tasks(): void
     {
         [$user, $team] = $this->teamWithOwner();
         $project = $this->projectFor($team, $user);
@@ -260,15 +262,69 @@ class KanbanRoutesTest extends TestCase
         $sourceSibling->update(['order' => 4]);
 
         $this->actingAs($user)->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
-            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id],
-        ])->assertRedirect();
+            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id], 'board_revision' => 0,
+        ])->assertUnprocessable()->assertJsonValidationErrors('ordered_task_ids');
 
-        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'boards_column_id' => $destination->id, 'order' => 0]);
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'boards_column_id' => $source->id, 'order' => 0]);
         $this->assertDatabaseHas('tasks', ['id' => $omitted->id, 'boards_column_id' => $destination->id, 'order' => 0]);
         $this->assertDatabaseHas('tasks', ['id' => $sourceSibling->id, 'boards_column_id' => $source->id, 'order' => 4]);
+        $this->assertSame(0, $project->fresh()->board_revision);
     }
 
-    public function test_same_column_move_reorders_only_the_submitted_tasks(): void
+    public function test_stale_move_after_task_creation_is_rejected_without_writes(): void
+    {
+        [$user, $team] = $this->teamWithOwner();
+        $project = $this->projectFor($team, $user);
+        $source = $this->columnFor($project, 'Source');
+        $destination = $this->columnFor($project, 'Destination');
+        $task = $this->taskFor($project, $source, 'Moved');
+        $this->actingAs($user)->postJson(route('dev.tasks.store', ['current_team' => $team->slug, 'project' => $project->id]), $this->taskPayload($destination))->assertRedirect();
+        $before = Task::orderBy('id')->get()->toArray();
+        $this->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
+            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id], 'board_revision' => 0,
+        ])->assertUnprocessable()->assertJsonValidationErrors('board_revision');
+        $this->assertSame($before, Task::orderBy('id')->get()->toArray());
+        $this->assertSame(1, $project->fresh()->board_revision);
+        $this->get(route('dev.projects.show', ['current_team' => $team->slug, 'project' => $project->id]))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('project.board_revision', 1)->has('columns.1.tasks', 1));
+    }
+
+    public function test_moves_require_revision_and_cannot_reuse_it(): void
+    {
+        [$user, $team] = $this->teamWithOwner();
+        $project = $this->projectFor($team, $user);
+        $column = $this->columnFor($project);
+        $task = $this->taskFor($project, $column, 'Moved');
+        $url = route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]);
+        $payload = ['boards_column_id' => $column->id, 'ordered_task_ids' => [$task->id]];
+        $this->actingAs($user)->patchJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('board_revision');
+        $this->patchJson($url, [...$payload, 'board_revision' => 0])->assertRedirect();
+        $this->patchJson($url, [...$payload, 'board_revision' => 0])->assertUnprocessable()->assertJsonValidationErrors('board_revision');
+        $this->assertSame(1, $project->fresh()->board_revision);
+    }
+
+    public function test_board_retries_if_a_writer_commits_during_the_snapshot(): void
+    {
+        [$user, $team] = $this->teamWithOwner();
+        $project = $this->projectFor($team, $user);
+        $column = $this->columnFor($project);
+        $triggered = false;
+        DB::listen(function ($query) use (&$triggered, $project, $column): void {
+            if (! $triggered && str_contains(strtolower($query->sql), 'select') && str_contains($query->sql, 'boards_columns')) {
+                $triggered = true;
+                app(BoardRevision::class)->mutate($project->id, fn () => $project->task()->create([
+                    'boards_column_id' => $column->id, 'title' => 'Concurrent task', 'order' => 0,
+                ]));
+            }
+        });
+
+        $this->actingAs($user)->get(route('dev.projects.show', ['current_team' => $team->slug, 'project' => $project->id]))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('project.board_revision', 1)
+                ->where('columns.0.tasks.0.title', 'Concurrent task'));
+        $this->assertTrue($triggered);
+    }
+
+    public function test_same_column_move_reorders_all_tasks(): void
     {
         [$user, $team] = $this->teamWithOwner();
         $project = $this->projectFor($team, $user);
@@ -279,12 +335,12 @@ class KanbanRoutesTest extends TestCase
         $omitted->update(['order' => 7]);
 
         $this->actingAs($user)->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
-            'boards_column_id' => $column->id, 'ordered_task_ids' => [(string) $sibling->id, (string) $task->id],
+            'boards_column_id' => $column->id, 'ordered_task_ids' => [(string) $sibling->id, (string) $task->id, (string) $omitted->id], 'board_revision' => 0,
         ])->assertRedirect();
 
         $this->assertDatabaseHas('tasks', ['id' => $sibling->id, 'order' => 0]);
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'order' => 1]);
-        $this->assertDatabaseHas('tasks', ['id' => $omitted->id, 'order' => 7]);
+        $this->assertDatabaseHas('tasks', ['id' => $omitted->id, 'order' => 2]);
     }
 
     public function test_move_requires_the_moved_task_in_the_ordered_list(): void
@@ -297,7 +353,7 @@ class KanbanRoutesTest extends TestCase
         $sibling = $this->taskFor($project, $destination, 'Sibling');
 
         $this->actingAs($user)->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
-            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$sibling->id],
+            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$sibling->id], 'board_revision' => 0,
         ])->assertUnprocessable()->assertJsonPath('errors.ordered_task_ids.0', 'The moved task must be included in the ordered task list.');
 
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'boards_column_id' => $source->id, 'order' => 0]);
@@ -313,7 +369,7 @@ class KanbanRoutesTest extends TestCase
         $sibling = $this->taskFor($project, $source, 'Source sibling');
 
         $this->actingAs($user)->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
-            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id, $sibling->id],
+            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id, $sibling->id], 'board_revision' => 0,
         ])->assertUnprocessable()->assertJsonPath('errors.ordered_task_ids.0', 'The ordered tasks must belong to the destination column.');
 
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'boards_column_id' => $source->id, 'order' => 0]);
@@ -355,7 +411,7 @@ class KanbanRoutesTest extends TestCase
         $task = Task::where('project_id', $project->id)->firstOrFail();
         $destination = $this->columnFor($project, 'Doing');
         $this->patchJson(route('dev.tasks.move', ['current_team' => $team->slug, 'task' => $task->id]), [
-            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id],
+            'boards_column_id' => $destination->id, 'ordered_task_ids' => [$task->id], 'board_revision' => $project->fresh()->board_revision,
         ])->assertRedirect();
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'boards_column_id' => $destination->id]);
         if (! $archivingAvailable) {

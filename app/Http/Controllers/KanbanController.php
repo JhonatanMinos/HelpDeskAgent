@@ -7,9 +7,11 @@ use App\Http\Requests\TaskFields;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Team;
+use App\Services\BoardRevision;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * \App\Http\Controllers\KanbanController
@@ -26,13 +28,15 @@ class KanbanController extends Controller
             ...TaskFields::rules($current_team, forUpdate: false),
         ]);
 
-        $maxOrder = Task::where('boards_column_id', $data['boards_column_id'])->max('order') ?? -1;
+        app(BoardRevision::class)->mutate($project->id, function () use ($project, $data): void {
+            $maxOrder = Task::where('boards_column_id', $data['boards_column_id'])->max('order') ?? -1;
 
-        $project->task()->create([
-            'boards_column_id' => $data['boards_column_id'],
-            ...TaskFields::attributes($data),
-            'order' => $maxOrder + 1,
-        ]);
+            $project->task()->create([
+                'boards_column_id' => $data['boards_column_id'],
+                ...TaskFields::attributes($data),
+                'order' => $maxOrder + 1,
+            ]);
+        });
 
         return redirect()->back()->with('success', 'Tarea creada.');
     }
@@ -41,25 +45,23 @@ class KanbanController extends Controller
      * Recibe la columna destino y el nuevo orden de TODAS las tarjetas de
      * esa columna tras un drag & drop, y lo persiste en un solo request.
      */
-    public function moveTask(Team $current_team, Task $task, Request $request, MoveKanbanTask $moveKanbanTask): RedirectResponse
+    public function moveTask(Team $current_team, string $task, Request $request, MoveKanbanTask $moveKanbanTask): RedirectResponse
     {
-        abort_unless($task->project()->where('team_id', $current_team->id)->exists(), 403);
-        abort_if($task->archived_at !== null, 404);
-        $taskRule = Rule::exists('tasks', 'id')->where('project_id', $task->project_id);
-        if (Task::supportsArchiving()) {
-            $taskRule->whereNull('archived_at');
+        $task = Task::find($task);
+        if (! $task) {
+            throw ValidationException::withMessages(['board_revision' => 'El tablero cambió. Actualízalo e intenta nuevamente.']);
         }
-
+        abort_unless($task->project()->where('team_id', $current_team->id)->exists(), 403);
+        if (Task::supportsArchiving() && $task->archived_at !== null) {
+            throw ValidationException::withMessages(['board_revision' => 'El tablero cambió. Actualízalo e intenta nuevamente.']);
+        }
         $data = $request->validate([
-            'boards_column_id' => [
-                'required',
-                Rule::exists('boards_columns', 'id')->where('project_id', $task->project_id),
-            ],
+            'board_revision' => ['required', 'integer', 'min:0'],
+            'boards_column_id' => ['required', 'integer'],
             'ordered_task_ids' => ['required', 'array', 'min:1'],
             'ordered_task_ids.*' => [
                 'integer',
                 'distinct',
-                $taskRule,
             ],
         ]);
 
@@ -74,9 +76,11 @@ class KanbanController extends Controller
 
         $data = $request->validate(['name' => ['required', 'string', 'max:60']]);
 
-        $maxOrder = $project->columns()->max('order') ?? -1;
+        app(BoardRevision::class)->mutate($project->id, function () use ($project, $data): void {
+            $maxOrder = $project->columns()->max('order') ?? -1;
 
-        $project->columns()->create([...$data, 'order' => $maxOrder + 1]);
+            $project->columns()->create([...$data, 'order' => $maxOrder + 1]);
+        });
 
         return back();
     }

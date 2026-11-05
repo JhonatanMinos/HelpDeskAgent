@@ -163,8 +163,8 @@ class TaskActionsTest extends TestCase
         $active = $this->project->task()->create(['boards_column_id' => $this->task->boards_column_id, 'title' => 'Active task']);
         $this->actingAs($this->user)->patchJson($this->url('archive'))->assertRedirect();
         $before = $this->state();
-        $this->patchJson($this->url('move'), ['boards_column_id' => $this->task->boards_column_id, 'ordered_task_ids' => [$this->task->id]])->assertNotFound();
-        $this->patchJson($this->url('move', $active), ['boards_column_id' => $active->boards_column_id, 'ordered_task_ids' => [$active->id, $this->task->id]])->assertUnprocessable();
+        $this->patchJson($this->url('move'), ['boards_column_id' => $this->task->boards_column_id, 'ordered_task_ids' => [$this->task->id], 'board_revision' => 0])->assertUnprocessable()->assertJsonValidationErrors('board_revision');
+        $this->patchJson($this->url('move', $active), ['boards_column_id' => $active->boards_column_id, 'ordered_task_ids' => [$active->id, $this->task->id], 'board_revision' => 1])->assertUnprocessable()->assertJsonValidationErrors('ordered_task_ids.1');
         $this->assertSame($before, $this->state());
     }
 

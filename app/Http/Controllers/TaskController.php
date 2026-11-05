@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\TaskFields;
 use App\Models\Task;
 use App\Models\Team;
+use App\Services\BoardRevision;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -20,7 +21,7 @@ class TaskController extends Controller
 
         $data = $request->validate(TaskFields::rules($current_team, forUpdate: true));
 
-        $task->update(TaskFields::attributes($data));
+        app(BoardRevision::class)->mutate($task->project_id, fn () => $task->update(TaskFields::attributes($data)));
 
         return $this->toBoard($current_team, $task, 'Tarea actualizada.');
     }
@@ -28,7 +29,7 @@ class TaskController extends Controller
     public function destroy(Team $current_team, Task $task): RedirectResponse
     {
         $this->ensureTeam($current_team, $task);
-        $task->delete();
+        app(BoardRevision::class)->mutate($task->project_id, fn () => $task->delete());
 
         return $this->toBoard($current_team, $task, 'Tarea eliminada.');
     }
@@ -37,7 +38,7 @@ class TaskController extends Controller
     {
         $this->ensureTeam($current_team, $task);
         $this->ensureArchivingAvailable();
-        Task::whereKey($task->id)->whereNull('archived_at')->update(['archived_at' => now()]);
+        app(BoardRevision::class)->mutate($task->project_id, fn () => Task::whereKey($task->id)->whereNull('archived_at')->update(['archived_at' => now()]));
 
         return $this->toBoard($current_team, $task, 'Tarea archivada.');
     }
@@ -46,7 +47,7 @@ class TaskController extends Controller
     {
         $this->ensureTeam($current_team, $task);
         $this->ensureArchivingAvailable();
-        Task::whereKey($task->id)->whereNotNull('archived_at')->update(['archived_at' => null]);
+        app(BoardRevision::class)->mutate($task->project_id, fn () => Task::whereKey($task->id)->whereNotNull('archived_at')->update(['archived_at' => null]));
 
         return $this->toBoard($current_team, $task, 'Tarea restaurada.');
     }

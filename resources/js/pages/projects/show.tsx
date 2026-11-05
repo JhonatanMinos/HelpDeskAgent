@@ -22,6 +22,7 @@ interface Project {
 	id: number;
 	name: string;
 	status: string;
+	board_revision: number;
 }
 
 interface PageProps extends InertiaPageProps {
@@ -88,19 +89,27 @@ export default function KanbanBoard() {
 		setDragged(null);
 
 		const targetColumn = next.find((c) => c.id === toColumnId)!;
+		let refreshing = false;
 
 		router.patch(
 			moveTask({ current_team: currentTeam.slug, task: dragged.taskId }).url,
 			{
 				boards_column_id: toColumnId,
 				ordered_task_ids: targetColumn.tasks.map((t) => t.id),
+				board_revision: project.board_revision,
 			},
 			{
 				preserveScroll: true,
 				preserveState: true,
-				onError: () => setBoard(previousBoard),
+				onError: () => {
+					setBoard(previousBoard);
+					refreshing = true;
+					router.reload({ onFinish: () => setMoving(false) });
+				},
 				onCancel: () => setBoard(previousBoard),
-				onFinish: () => setMoving(false),
+				onFinish: () => {
+					if (!refreshing) setMoving(false);
+				},
 			}
 		);
 	};
