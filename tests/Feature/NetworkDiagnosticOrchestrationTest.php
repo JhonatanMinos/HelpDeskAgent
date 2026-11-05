@@ -4,7 +4,7 @@ use App\Contracts\PingProbe;
 use App\Models\Team;
 use App\Services\NetworkDiagnosticService;
 
-test('store diagnostics delegate every device and persist critical status', function (bool $vpnOnline, bool $serverOnline, string $status) {
+test('store diagnostics delegate every device and persist critical status', function (bool $vpnOnline, bool $serverOnline, bool $otherOnline, string $status) {
     $store = Team::factory()->create()->stores()->create([
         'store_code' => 'S1', 'name' => 'Store', 'company' => 16,
         'base_ip' => '192.0.2.100', 'address' => '1 Main Street',
@@ -16,7 +16,7 @@ test('store diagnostics delegate every device and persist critical status', func
         $online = match ($key) {
             'vpn' => $vpnOnline,
             'servidor' => $serverOnline,
-            default => false,
+            default => $otherOnline,
         };
         $probe->shouldReceive('ping')->once()->with($ip, 1500, 3)
             ->andReturn(['is_online' => $online, 'latency_ms' => $online ? 7 : null]);
@@ -33,7 +33,12 @@ test('store diagnostics delegate every device and persist critical status', func
         expect($log->device_label)->toBe($key);
         expect($log->checked_at)->not->toBeNull();
     }
-})->with([[true, true, 'online'], [false, true, 'offline'], [true, false, 'offline']]);
+})->with([
+    [true, true, false, 'online'],
+    [false, true, true, 'offline'],
+    [true, false, true, 'offline'],
+    [false, false, true, 'offline'],
+]);
 
 test('public ping delegates configuration captured at construction', function () {
     config(['network.ping_timeout_ms' => 4200, 'network.ping_count' => 6]);

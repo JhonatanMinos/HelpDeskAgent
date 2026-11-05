@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\StoreDevice;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -49,14 +50,6 @@ class Store extends Model
 {
     use SoftDeletes;
 
-    private const DEVICE_OCTETS = [
-        'vpn' => 1,
-        'checador' => 107,
-        'servidor' => 100,
-        'caja_1' => 101,
-        'caja_2' => 102,
-    ];
-
     protected function casts(): array
     {
         return [
@@ -93,18 +86,20 @@ class Store extends Model
     /** @return array<string, string> */
     public function getDeviceIpsAttribute(): array
     {
-        return collect(self::DEVICE_OCTETS)
-            ->mapWithKeys(fn ($octet, $key) => [$key => $this->ipForDevice($key)])
+        return collect(StoreDevice::cases())
+            ->mapWithKeys(fn (StoreDevice $device) => [$device->value => $this->ipForDevice($device->value)])
             ->all();
     }
 
     public function ipForDevice(string $deviceKey): string
     {
-        if (! array_key_exists($deviceKey, self::DEVICE_OCTETS)) {
+        $device = StoreDevice::tryFrom($deviceKey);
+
+        if ($device === null) {
             throw new \InvalidArgumentException("Dispositivo desconocido: {$deviceKey}");
         }
 
-        return $this->baseNetworkOctets().'.'.self::DEVICE_OCTETS[$deviceKey];
+        return $this->baseNetworkOctets().'.'.$device->octet();
     }
 
     /** @return array{servidor: string, cajas: list<string>} */
