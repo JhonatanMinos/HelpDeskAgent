@@ -81,6 +81,58 @@ test('dashboard bounds attention and activity lists with deterministic ordering'
         ->has('overview.activity', 6)->where('overview.activity.0.id', $events->last()->id));
 });
 
+test('dashboard attention prioritizes status then check time and id with complete fields', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $unknown = dashboardStore($team, 'unknown');
+    $later = dashboardStore($team, 'offline');
+    $later->update(['last_seen_at' => '2025-01-02 12:00:00']);
+    $first = dashboardStore($team, 'offline');
+    $first->update(['last_seen_at' => '2025-01-01 12:00:00']);
+    $tied = dashboardStore($team, 'offline');
+    $tied->update(['last_seen_at' => '2025-01-01 12:00:00']);
+    dashboardStore($team, 'online');
+
+    $expected = collect([$first, $tied, $later, $unknown])->map(fn (Store $store) => [
+        'id' => $store->id, 'code' => $store->store_code, 'name' => $store->name,
+        'city' => $store->city, 'state' => $store->state, 'status' => $store->status,
+        'lastCheckedAt' => $store->last_seen_at?->toISOString(),
+    ])->all();
+
+    $this->actingAs($user)->get(route('dashboard', ['current_team' => $team->slug]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('overview.branches', ['total' => 5, 'online' => 1, 'offline' => 3, 'unknown' => 1])
+        ->where('overview.attention', $expected));
+});
+
+test('dashboard activity excludes deleted and foreign tickets before ordering and limiting', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $ticket = Ticket::create(['team_id' => $team->id, 'created_by' => $user->id, 'title' => 'Visible ticket']);
+    $events = collect(range(1, 7))->map(function (int $index) use ($ticket, $user) {
+        $event = TicketActivity::create(['ticket_id' => $ticket->id, 'user_id' => $user->id, 'type' => 'created']);
+        $event->forceFill(['created_at' => $index === 1 ? '2025-01-02 12:00:00' : '2025-01-01 12:00:00'])->save();
+
+        return $event;
+    });
+    $deleted = Ticket::create(['team_id' => $team->id, 'created_by' => $user->id, 'title' => 'Deleted ticket']);
+    TicketActivity::create(['ticket_id' => $deleted->id, 'user_id' => $user->id, 'type' => 'created']);
+    $deleted->delete();
+    $foreign = Ticket::create(['team_id' => Team::factory()->create()->id, 'created_by' => $user->id, 'title' => 'Foreign ticket']);
+    TicketActivity::create(['ticket_id' => $foreign->id, 'user_id' => $user->id, 'type' => 'created']);
+
+    $expected = collect([$events[0], $events[6], $events[5], $events[4], $events[3], $events[2]])
+        ->map(fn (TicketActivity $event) => [
+            'id' => $event->id, 'ticketId' => $ticket->id, 'ticketTitle' => $ticket->title,
+            'type' => $event->type, 'createdAt' => $event->created_at?->toISOString(),
+        ])->all();
+
+    $this->actingAs($user)->get(route('dashboard', ['current_team' => $team->slug]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('overview.tickets', ['abierto' => 1, 'en_proceso' => 0, 'esperando_cliente' => 0, 'resuelto' => 0, 'cerrado' => 0])
+        ->where('overview.activity', $expected));
+});
+
 test('dashboard still denies access to another teams overview', function () {
     $user = User::factory()->create();
     $team = Team::factory()->create();
