@@ -20,6 +20,10 @@ export function Breadcrumbs({ breadcrumbs }: { breadcrumbs: BreadcrumbItemType[]
 							const isLast = index === breadcrumbs.length - 1;
 
 							return (
+								// The trail is a fixed-order list rendered per page. Distinct
+								// hrefs are not guaranteed (they collapse to "/" without a
+								// team), so the array index is the only honest identity here.
+								// biome-ignore lint/suspicious/noArrayIndexKey: fixed-order trail, positions are the identity
 								<Fragment key={index}>
 									<BreadcrumbItem>
 										{isLast ? (

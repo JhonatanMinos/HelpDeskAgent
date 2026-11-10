@@ -5,6 +5,6 @@ Scope: the seven affected frontend components and focused tests; preserve unrela
 Delivery strategy: ask-on-risk; estimated under 400 authored changed lines; no publishing.
 Mirror: pending when Engram is unavailable.
 
-- [ ] T1 — delegated direct: eight of ten findings addressed; two remain because breadcrumb and recovery-code uniqueness is not established. Focused tests 2 passed, frontend suite 42 passed, TypeScript passed; targeted Biome fails on the two remaining findings. Independent verification found no correctness defect, but noted limited reconciliation coverage. Native assessment unavailable with undeclared untracked files; no review receipt or work-unit commit yet.
+- [x] T1 — delegated direct: all ten findings addressed. Recovery codes now key by their value; the breadcrumb trail keeps positional keys with a scoped Biome suppression because href uniqueness is not guaranteed (trail hrefs collapse to `/` when no team is bound) and the trail is a fixed-order list. `noArrayIndexKey` reports 0 errors, frontend 45 tests/208 assertions and TypeScript pass, full PHP suite 251 tests/1,334 assertions passes. Remaining repo-wide Biome errors are pre-existing a11y findings outside this scope.
 
 Acceptance: no unsafe invented uniqueness; fixed slots retain positional semantics; no unrelated edits.
