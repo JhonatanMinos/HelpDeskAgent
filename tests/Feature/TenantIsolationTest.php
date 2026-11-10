@@ -16,10 +16,28 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Mockery;
 use Tests\TestCase;
 
+/**
+ * Contrato de aislamiento entre tenants.
+ *
+ * Cada ruta de esta app está acotada al team que viene en la URL. Estos tests
+ * responden una sola pregunta por endpoint: ¿un usuario puede llegar a datos de
+ * otro team cambiando un id? La respuesta esperada siempre tiene la misma forma:
+ *
+ *   1. un 404 (no un 403) cuando el id pertenece a otro team, para que la
+ *      respuesta no confirme que el registro existe;
+ *   2. cero efectos secundarios: ningún job encolado, ninguna fila escrita,
+ *      ninguna llamada externa;
+ *   3. el mismo endpoint sigue funcionando para el team dueño del registro.
+ *
+ * El punto 3 importa tanto como el 1: es fácil "asegurar" una ruta rompiéndola,
+ * y estos tests también fijan el camino que debe funcionar.
+ */
 class TenantIsolationTest extends TestCase
 {
     use RefreshDatabase;
 
+    // Queue::fake() reemplaza la cola por un grabador en memoria, así el test
+    // puede verificar *qué se despacharía* sin ejecutar ningún job.
     public function test_global_refresh_command_preserves_feedback_and_dispatches_all_stores(): void
     {
         $firstStore = $this->createStore(Team::factory()->create(), 'First store');
@@ -35,6 +53,13 @@ class TenantIsolationTest extends TestCase
         Queue::assertPushed(RefreshStoreStatusJob::class, fn ($job) => $job->store->is($secondStore));
     }
 
+    // Mockery::mock(...)->shouldNotReceive() es la forma más fuerte acá: falla
+    // si el servicio se invoca aunque sea una vez, lo que cubre el requisito de
+    // "rechazado antes de los efectos secundarios" sin inspeccionar internals.
+    //
+    // databaseStateHash() toma una foto de todas las tablas antes del request y
+    // la compara después, así que incluso una escritura no verificada hace fallar
+    // el test.
     public function test_rejected_cross_team_requests_preserve_database_state_and_dispatch_nothing(): void
     {
         [$user, $team] = $this->userAndTeam();
@@ -62,6 +87,9 @@ class TenantIsolationTest extends TestCase
         }
     }
 
+    // Leer todas las tablas y hashear las filas serializadas es una forma barata
+    // de verificar "no cambió nada" sin listar cada columna. Solo lo usa el test
+    // de arriba; el código de producción no sabe que existe.
     private function databaseStateHash(): string
     {
         $state = [];
@@ -73,6 +101,7 @@ class TenantIsolationTest extends TestCase
         return hash('sha256', serialize($state));
     }
 
+    // Un 404 filtra menos que un 403: no revela si el id existe en otro tenant.
     public function test_project_detail_is_not_available_across_teams(): void
     {
         [$user, $team] = $this->userAndTeam();
@@ -87,6 +116,8 @@ class TenantIsolationTest extends TestCase
             ->assertNotFound();
     }
 
+    // El gemelo positivo del test anterior; sin él, una ruta que siempre
+    // devuelve 404 pasaría el suite de aislamiento.
     public function test_project_detail_remains_available_to_its_team(): void
     {
         [$user, $team] = $this->userAndTeam();
@@ -114,6 +145,9 @@ class TenantIsolationTest extends TestCase
             ->assertNotFound();
     }
 
+    // Mismo endpoint, dos resultados: la sucursal ajena da 404, y la propia
+    // carga y hace ping. assertInertia verifica el componente y la forma de los
+    // props que el frontend realmente consume.
     public function test_store_detail_and_ping_remain_available_to_its_team(): void
     {
         [$user, $team] = $this->userAndTeam();
@@ -138,6 +172,9 @@ class TenantIsolationTest extends TestCase
             ->assertSessionHas('success', 'La tienda Local store está en línea.');
     }
 
+    // Esta es la verificación de "sin efectos secundarios" para ping/print: la
+    // sucursal conserva su estado intacto y no se crea ningún log de ping, lo que
+    // prueba que el rechazo ocurre antes de cualquier trabajo, no después.
     public function test_store_ping_and_print_diagnostics_reject_other_teams_before_side_effects(): void
     {
         [$user, $team] = $this->userAndTeam();
@@ -177,6 +214,9 @@ class TenantIsolationTest extends TestCase
                 ->where('stores.data.0.id', $localStore->id));
     }
 
+    // La búsqueda es una fuga clásica: el query string es input del usuario, así
+    // que la misma regla de scoping debe aplicar a coincidencias por nombre y por
+    // código de sucursal.
     public function test_store_search_does_not_leak_other_team_name_matches(): void
     {
         [$user, $team] = $this->userAndTeam();
@@ -190,6 +230,9 @@ class TenantIsolationTest extends TestCase
                 ->has('stores.data', 0));
     }
 
+    // Un test, dos mitades: una coincidencia ajena no devuelve nada, y una
+    // coincidencia local sigue funcionando después. Si la búsqueda estuviera
+    // simplemente rota, la segunda mitad lo detectaría.
     public function test_store_search_scopes_store_code_matches_and_preserves_local_search(): void
     {
         [$user, $team] = $this->userAndTeam();

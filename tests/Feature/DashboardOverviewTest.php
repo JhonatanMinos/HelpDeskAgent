@@ -8,6 +8,21 @@ use App\Models\TicketActivity;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
+/**
+ * Contrato del resumen del dashboard.
+ *
+ * Estos tests fijan los números que el dashboard muestra: conteo de sucursales
+ * por estado, conteo de tickets, la lista de "requieren atención" y la actividad
+ * reciente. Las consultas son cortas, pero la salida debe seguir acotada al team,
+ * limitada y determinista, que es lo que protege cada test de abajo.
+ *
+ * Se leen como preparar / actuar / verificar: las factories y los registros
+ * explícitos arman el mundo, un request HTTP es la acción, y los props de
+ * Inertia son el resultado.
+ */
+
+// Helper de factory: una sucursal con forma válida que solo cambia por estado.
+// Tenerlo acá evita repetir once campos en cada test.
 function dashboardStore(Team $team, string $status): Store
 {
     return Store::create([
@@ -19,6 +34,9 @@ function dashboardStore(Team $team, string $status): Store
     ]);
 }
 
+// El camino feliz, más las dos formas típicas en que un dashboard miente:
+// datos de otro team filtrándose, y conteos que vienen de estado viejo en
+// memoria. La sucursal borrada prueba que los conteos se recalculan desde la base.
 test('dashboard summarizes only the route team and preserves invitations', function () {
     $user = User::factory()->create();
     $foreignTeam = $user->currentTeam;
@@ -56,6 +74,8 @@ test('dashboard summarizes only the route team and preserves invitations', funct
         ->where('overview.activity.0.ticketTitle', 'Local cerrado'));
 });
 
+// Sin datos debe renderizar ceros explícitos y listas vacías, nunca null: la UI
+// hace branching sobre estos valores y un null rompería o mostraría "undefined".
 test('dashboard returns honest zero and empty states', function () {
     $user = User::factory()->create();
     $this->actingAs($user)->get(route('dashboard', ['current_team' => $user->currentTeam->slug]))
@@ -65,6 +85,8 @@ test('dashboard returns honest zero and empty states', function () {
         ->has('overview.attention', 0)->has('overview.activity', 0));
 });
 
+// La vista muestra una lista limitada, así que esto fija el límite (6) y el
+// orden: la actividad más nueva primero, y solo las seis filas más recientes.
 test('dashboard bounds attention and activity lists with deterministic ordering', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -81,6 +103,11 @@ test('dashboard bounds attention and activity lists with deterministic ordering'
         ->has('overview.activity', 6)->where('overview.activity.0.id', $events->last()->id));
 });
 
+// El orden es parte del contrato, no una casualidad: offline antes que unknown,
+// luego la comprobación más vieja primero, y el id como desempate. El array
+// esperado se arma desde los mismos modelos, así que fallaría si cambia el orden.
+// Se verifican timestamps ISO completos (no solo "algún string") porque la UI los
+// formatea del lado del cliente en UTC.
 test('dashboard attention prioritizes status then check time and id with complete fields', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -105,6 +132,8 @@ test('dashboard attention prioritizes status then check time and id with complet
         ->where('overview.attention', $expected));
 });
 
+// Los tickets con borrado suave y la actividad de otros teams deben excluirse
+// *antes* de aplicar el límite; filtrar después mostraría menos de seis filas.
 test('dashboard activity excludes deleted and foreign tickets before ordering and limiting', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -133,6 +162,9 @@ test('dashboard activity excludes deleted and foreign tickets before ordering an
         ->where('overview.activity', $expected));
 });
 
+// Las respuestas de autorización se verifican a propósito: 403 para un team al
+// que el usuario no pertenece, y 403 para un slug que no existe. Ninguna es 404,
+// porque la ruta resuelve el team antes de tocar datos de cualquier tenant.
 test('dashboard still denies access to another teams overview', function () {
     $user = User::factory()->create();
     $team = Team::factory()->create();
