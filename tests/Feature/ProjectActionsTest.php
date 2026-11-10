@@ -175,7 +175,7 @@ class ProjectActionsTest extends TestCase
     }
 
     // Un proyecto de otro equipo devuelve 404, no 422. La diferencia importa:
-    // 422 significaría "revisá tus datos", o sea que el servidorconfirmó que
+    // 422 significaría "revisa tus datos", o sea que el servidor confirmó que
     // el recurso existe; 404 no confirma nada.
     //
     // Además, el payload va VACÍO a propósito: si la respuesta fuera 422, el
@@ -193,8 +193,8 @@ class ProjectActionsTest extends TestCase
     }
 
     // Dos niveles de autorización, dos códigos distintos:
-    //   - sin autenticar → 401 (falta quién sos);
-    //   - autenticado pero fuera del equipo → 403 (sabés quién sos, no tenés permiso).
+    //   - sin autenticar → 401 (falta la identidad);
+    //   - autenticado pero fuera del equipo → 403 (la identidad es válida, el permiso no).
     //
     // En los cuatro casos el estado de la base tiene que quedar intacto.
     public function test_nonmembers_and_guests_cannot_mutate_projects(): void
