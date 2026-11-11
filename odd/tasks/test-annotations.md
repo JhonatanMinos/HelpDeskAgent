@@ -35,15 +35,15 @@ These six files are already annotated in this style and are the pattern to follo
 
 ## Tasks
 
-- [ ] T1 — delegated direct: Auth domain. Edit surface `tests/Feature/Auth/`.
-- [ ] T2 — delegated direct: Teams domain. Edit surface `tests/Feature/Teams/`.
-- [ ] T3 — delegated direct: Tickets domain. Edit surface `tests/Feature/Ticket*.php`.
-- [ ] T4 — delegated direct: Settings, Dashboard and Telegram. Edit surface `tests/Feature/Settings/`, `tests/Feature/DashboardTest.php`, `tests/Feature/TelegramDisabledTest.php`.
-- [ ] T5 — delegated direct: Project and Task lifecycle. Edit surface `tests/Feature/ProjectStatusTest.php`, `tests/Feature/TaskActionsTest.php`, `tests/Feature/RefreshStoreStatusUniquenessTest.php`.
-- [ ] T6 — delegated direct: Network diagnostics and store topology. Edit surface `tests/Feature/NetworkDiagnosticConfigurationTest.php`, `tests/Feature/StoreDeviceTopologyTest.php`.
-- [ ] T7 — delegated direct: Contract and environment tests. Edit surface `tests/Feature/ControllerStubContractTest.php`, `tests/Feature/ModelRelationContractTest.php`, `tests/Feature/TestEnvironmentTest.php`.
-- [ ] T8 — delegated direct: Test harness files. Edit surface `tests/Pest.php`, `tests/TestCase.php`, `tests/Feature/ExampleTest.php`, `tests/Unit/ExampleTest.php`.
-- [ ] T9 — inline: parent seam check. Full PHP suite once, per-worker diff review against its declared surface, then one commit per domain group.
+- [x] T1 — delegated direct: Auth domain. Edit surface `tests/Feature/Auth/`. Committed `f9d6b1f` (225 lines). Native review of this candidate: approved with informational findings; corrections committed `d8e6ad9` and `c86915a`.
+- [x] T2 — delegated direct: Teams domain. Edit surface `tests/Feature/Teams/`. Committed `557cb8e` (212 lines). Assessment medium, `under_budget`, no review.
+- [x] T3 — delegated direct: Tickets domain. Edit surface `tests/Feature/Ticket*.php`. Committed `503c9ae` (232 lines). Assessment medium, `under_budget`, no review.
+- [x] T4 — delegated direct: Settings, Dashboard and Telegram. Committed `b0ee78b` (236 lines). Assessment medium, `under_budget`, no review.
+- [x] T5 — delegated direct: Project and Task lifecycle. Committed `d400811` (300 lines). Assessment medium, `under_budget`, no review.
+- [x] T6 — delegated direct: Network diagnostics and store topology. Committed `696bfcb` (152 lines). Assessment medium, `under_budget`, no review.
+- [x] T7 — delegated direct: Contract and environment tests. Committed `0fbe38c` (120 lines). Assessment medium, `under_budget`, no review.
+- [x] T8 — delegated direct: Test harness files. Committed `bebe15b` (126 lines). Assessment medium, `under_budget`, no review.
+- [x] T9 — inline: parent seam check. Full PHP suite 251/1,334 and frontend 45/208 green. Executable content proven byte-identical to `56c9bae` in all 37 files. Voseo removed (`458fb12`). Feature spec committed `a019826`.
 
 ## Log
 
@@ -53,4 +53,19 @@ L2 — 2026-11-10 — "me ayudas a aprender hacer test agrega comentarios a los 
 
 L3 — 2026-11-10 — "si en espanol por favor"
 
+L4 — 2026-11-10 — Delivery: 12 commits on `main`, no push and no PR. The native assessment of the accumulated diff was `high` only because of an `auth` path signal; the change itself is comment-only with zero executable lines touched.
+
+L5 — 2026-11-11 — Native review of the Auth candidate `f9d6b1f` was approved with 11 informational findings, no blockers. Seven were factual precision defects in the comments (a wrong Fortify class name `RedirectsIfTwoFactorAuthenticatable`, a misattributed session-invalidation mechanism, a wrong explanation of the `signed` middleware, an over-claimed magic number, three docblock invariants asserting behaviour no assertion backs). Corrected in `d8e6ad9` and `c86915a`.
+
+L6 — 2026-11-11 — The second native review of the Auth correction was approved with 15 informational findings, again no blockers. Its actionable items were applied: restore the `signed` qualifier on the verification invariant, attribute logout invalidation to the Fortify controller, note that the throttling count is a literal rather than a configuration read, and unify the feature-gating caveat wording. The user declined the review for the third Auth commit `c86915a` (`declined_this_candidate`), so that candidate has no review record.
+
 Prior decisions carried over: comments teach intent and invariants instead of restating code; prose in neutral/professional Spanish while identifiers stay untouched; six files already annotated in the reference style above; each domain group is one work-unit commit; push and PR remain user decisions.
+
+## Open follow-ups
+
+Informational findings not applied, because each needs a decision the comment layer cannot make:
+
+- The logout test does not assert the CSRF token rotation its docblock claims; the cheapest fix is one assertion that the session token changes after logout.
+- The password-reset and two-factor contracts are gated behind `config/fortify.php` features and go unverified when those are off; nothing fails loudly in that case.
+- The rate-limited test preloads a hardcoded 5 attempts; deriving it from the configured limiter would keep it in sync with the application limit.
+
