@@ -114,9 +114,31 @@ class InventoryService
 
     public function deleteEmployee(Employee $employee): void
     {
-        // El borrado no arrastra ni equipos ni cuentas de correo: las claves
-        // foráneas los dejan en null y el inventario conserva el histórico.
-        $employee->delete();
+        DB::transaction(function () use ($employee): void {
+            // Los equipos asignados vuelven a la bolsa. Sin este paso quedarían
+            // en estado 'asignado' sin responsable, un estado que la propia
+            // invariante del eje rechaza: el registro quedaría sin forma de
+            // corregirse y el dashboard lo contaría como asignado.
+            ComputerAsset::query()
+                ->where('assigned_employee_id', $employee->id)
+                ->update([
+                    'assigned_employee_id' => null,
+                    'status' => ComputerAssetStatus::Available->value,
+                ]);
+
+            // Las cuentas de correo personales quedan sin dueño. Una cuenta
+            // corporativa o un alias exigen un responsable, así que mantener el
+            // tipo dejaría el registro en un estado que el eje tampoco acepta;
+            // al quedar sin dueño pasan a ser buzones compartidos.
+            EmailAccount::query()
+                ->where('employee_id', $employee->id)
+                ->update([
+                    'employee_id' => null,
+                    'type' => EmailAccountType::Shared->value,
+                ]);
+
+            $employee->delete();
+        });
     }
 
     /** @param array<string, mixed> $data */

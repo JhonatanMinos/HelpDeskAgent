@@ -199,6 +199,11 @@ class InventoryEmployeeTest extends TestCase
      * Esta es la diferencia entre "el inventario conserva la historia de lo
      * que se entregó" y "el inventario pierde un equipo cada vez que alguien
      * se va". Las filas se conservan y solo se vacía el puntero.
+     *
+     * Pero vaciar el puntero no alcanza: un equipo en estado 'asignado' sin
+     * responsable, y una cuenta corporativa sin dueño, son estados que el
+     * propio eje rechaza. Por eso el borrado devuelve el equipo a la bolsa y
+     * deja la cuenta como buzón compartido.
      */
     public function test_deleting_an_employee_keeps_their_equipment_and_email_accounts(): void
     {
@@ -212,6 +217,7 @@ class InventoryEmployeeTest extends TestCase
         $account = EmailAccount::factory()->create([
             'team_id' => $team->id,
             'employee_id' => $employee->id,
+            'type' => 'corporate',
         ]);
 
         $this->actingAs($user)
@@ -223,11 +229,63 @@ class InventoryEmployeeTest extends TestCase
         $this->assertDatabaseHas('computer_assets', [
             'id' => $asset->id,
             'assigned_employee_id' => null,
+            // Sin responsable el equipo no puede seguir 'asignado': vuelve a
+            // la bolsa para que otra persona pueda tomarlo.
+            'status' => 'available',
         ]);
         $this->assertDatabaseHas('email_accounts', [
             'id' => $account->id,
             'employee_id' => null,
+            // Una cuenta corporativa exige un dueño, así que al quedarse sin
+            // él pasa a ser un buzón compartido.
+            'type' => 'shared',
         ]);
+    }
+
+    /**
+     * El equipo y la cuenta que quedan tras el borrado tienen que seguir
+     * siendo editables.
+     *
+     * Este es el efecto observable del invariant: sin la corrección, un PATCH
+     * que no reenvía el estado ni el tipo resuelve los valores efectivos desde
+     * el registro almacenado, encuentra un equipo 'asignado' sin responsable y
+     * rechaza la edición con 422. El equipo quedaba en un estado del que no
+     * se podía salir.
+     */
+    public function test_equipment_and_mailboxes_left_by_a_deleted_employee_remain_editable(): void
+    {
+        [$user, $team] = $this->userAndTeam();
+        $employee = Employee::factory()->create(['team_id' => $team->id, 'name' => 'Ana Ruiz']);
+        $asset = ComputerAsset::factory()->create([
+            'team_id' => $team->id,
+            'status' => 'assigned',
+            'assigned_employee_id' => $employee->id,
+        ]);
+        $account = EmailAccount::factory()->create([
+            'team_id' => $team->id,
+            'employee_id' => $employee->id,
+            'type' => 'corporate',
+        ]);
+
+        $this->actingAs($user)
+            ->delete(route('inventory.employees.destroy', ['current_team' => $team->slug, 'employee' => $employee->id]))
+            ->assertRedirect();
+
+        // Una edición de metadata que no reenvía el estado: el valor efectivo
+        // sale del registro almacenado, así que esta llamada es la que
+        // fallaba antes de la corrección.
+        $this->actingAs($user)
+            ->patch(route('inventory.update', ['current_team' => $team->slug, 'computerAsset' => $asset->id]), [
+                'brand' => 'Lenovo',
+            ])->assertRedirect();
+
+        $this->actingAs($user)
+            ->patch(route('inventory.email-accounts.update', ['current_team' => $team->slug, 'emailAccount' => $account->id]), [
+                'notes' => 'Buzón sin dueño',
+            ])->assertRedirect();
+
+        $this->assertDatabaseHas('computer_assets', ['id' => $asset->id, 'brand' => 'Lenovo']);
+        $this->assertDatabaseHas('email_accounts', ['id' => $account->id, 'notes' => 'Buzón sin dueño']);
     }
 
     /**
