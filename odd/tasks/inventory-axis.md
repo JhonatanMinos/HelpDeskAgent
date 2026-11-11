@@ -47,11 +47,16 @@ L4 — 2026-11-11 — Two contract gaps found at the seam check and closed by th
 
 L5 — 2026-11-11 — Two behaviours the spec left implicit, now pinned by the test suite: changing an asset's status away from `assigned` RELEASES the assignee instead of failing, and an `assigned` asset REQUIRES an assignee while every other status forbids one. A shared mailbox may optionally have an owner; corporate and alias accounts require one.
 
+L6 — 2026-11-11 — Native review of the backend slice `35cb148` found one CRITICAL defect (R3-1): deleting an employee left their equipment in status `assigned` without an assignee and their mailboxes in type `corporate` without an owner — states the axis's own invariant rejects, so the records became un-editable and the dashboard counted them as assigned. The refuter corroborated it, the correction released the equipment back to `available` and demoted the mailboxes to `shared`, and the targeted validator approved the corrected candidate. Committed `7af8210` with a regression test.
+
+L7 — 2026-11-11 — Two more findings from the same review were applied: a non-scalar `status` or `type` in the payload aborted rule construction with a TypeError and answered 500 instead of the intended 422 (`745f7d4`); and the uniqueness rules lived only in the form requests even though the service presents itself as the domain boundary for console and job callers, so the service now enforces them too, with a dedicated contract suite (`7021490`). The assignee list filter was renamed `assigned_employee_id` so the query parameter names the column it filters (`f973d98`).
+
 ## Open follow-ups
 
 - `stores` uses soft deletes, so deleting a branch leaves the inventory pointing at the hidden store. The `nullOnDelete` foreign keys only fire on a real delete. Fixing this properly means touching the branches module, which S9 keeps out of scope.
 - The inventory axis is not yet listed in `enabled_modules`, so the module toggle does not gate it. The enum and the trait exist, but nothing reads them yet.
 - Linking a ticket to an asset or an employee is deferred to a second delivery, as agreed with the user.
 - `branches.destroy` is registered against a `StoreController::destroy` method that does not exist. Pre-existing in the branches module, outside this axis, but it will raise a `BadMethodCallException` if that route is ever hit.
+- Review findings left open as informational: the ownership predicate is copy-pasted across the controller and the requests, the domain messages are duplicated between the request layer and the service, the request classes share no base class, and the `in:` value lists duplicate the enum vocabulary.
 
 Prior decisions carried over from this repo: the team is part of the resource identity, so cross-team access answers 404 rather than 403; every mutation validates its cross-record references against the current team before writing; the frontend renders Inertia pages, never a separate REST API; explanatory comments in test files are neutral/professional Spanish while identifiers stay in English.
