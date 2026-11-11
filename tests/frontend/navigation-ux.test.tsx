@@ -10,6 +10,7 @@ test('workspace navigation and command search use real team-scoped destinations'
 		'/operations/branches',
 		'/operations/tickets',
 		'/operations/dev/projects',
+		'/operations/inventory',
 	]);
 	expect(workspaceNavigation(null).every((item) => item.href === '/')).toBe(true);
 });
