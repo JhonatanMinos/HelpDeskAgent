@@ -92,6 +92,7 @@ class InventoryService
     public function createEmployee(Team $team, array $data): Employee
     {
         $this->validateEmployeeRelations($team, $data);
+        $this->assertEmployeeAccountIsUnclaimed($team, $data['user_id'] ?? null);
 
         return DB::transaction(fn (): Employee => Employee::create([
             ...$data,
@@ -103,6 +104,7 @@ class InventoryService
     public function updateEmployee(Employee $employee, array $data, Team $team): Employee
     {
         $this->validateEmployeeRelations($team, $data);
+        $this->assertEmployeeAccountIsUnclaimed($team, $data['user_id'] ?? null, $employee->id);
 
         return DB::transaction(function () use ($employee, $data): Employee {
             $employee->fill($data);
@@ -145,6 +147,7 @@ class InventoryService
     public function createEmailAccount(Team $team, array $data): EmailAccount
     {
         $this->validateEmailAccountRelations($team, $data);
+        $this->assertEmailAddressIsFree($team, $data['address'] ?? null);
 
         $type = $this->emailAccountType($data['type'] ?? null);
         $ownerId = $data['employee_id'] ?? null;
@@ -161,6 +164,7 @@ class InventoryService
     public function updateEmailAccount(EmailAccount $account, array $data, Team $team): EmailAccount
     {
         $this->validateEmailAccountRelations($team, $data);
+        $this->assertEmailAddressIsFree($team, $data['address'] ?? null, $account->id);
 
         $type = array_key_exists('type', $data)
             ? $this->emailAccountType($data['type'])
@@ -249,6 +253,57 @@ class InventoryService
             if (! $team->members()->whereKey($data['user_id'])->exists()) {
                 throw ValidationException::withMessages(['user_id' => 'La cuenta vinculada debe pertenecer a un miembro del equipo actual.']);
             }
+        }
+    }
+
+    /**
+     * Una cuenta de la app no puede quedar vinculada a dos empleados.
+     *
+     * La unicidad vive también en la capa de la petición, pero el service es
+     * la frontera del dominio: un alta desde una consola o un job tiene que
+     * fallar con un error de validación, no con una violación de la base de
+     * datos que nadie pueda leer.
+     */
+    protected function assertEmployeeAccountIsUnclaimed(Team $team, mixed $userId, ?int $ignoreId = null): void
+    {
+        if ($userId === null) {
+            return;
+        }
+
+        $claimed = Employee::query()
+            ->where('user_id', $userId)
+            ->when($ignoreId, fn ($query, $id) => $query->whereKeyNot($id))
+            ->exists();
+
+        if ($claimed) {
+            throw ValidationException::withMessages([
+                'user_id' => 'Esa cuenta ya está vinculada a otro empleado.',
+            ]);
+        }
+    }
+
+    /**
+     * Una dirección de correo no se repite dentro del mismo equipo.
+     *
+     * Dos equipos distintos sí pueden tener cada uno su propia cuenta con la
+     * misma dirección, así que la unicidad se comprueba contra el equipo.
+     */
+    protected function assertEmailAddressIsFree(Team $team, mixed $address, ?int $ignoreId = null): void
+    {
+        if (! is_string($address) || $address === '') {
+            return;
+        }
+
+        $taken = EmailAccount::query()
+            ->where('team_id', $team->id)
+            ->where('address', $address)
+            ->when($ignoreId, fn ($query, $id) => $query->whereKeyNot($id))
+            ->exists();
+
+        if ($taken) {
+            throw ValidationException::withMessages([
+                'address' => 'Esa dirección de correo ya está registrada en este equipo.',
+            ]);
         }
     }
 
