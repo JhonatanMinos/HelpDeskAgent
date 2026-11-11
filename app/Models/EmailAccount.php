@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\EmailAccountStatus;
 use App\Enums\EmailAccountType;
+use Database\Factories\EmailAccountFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;

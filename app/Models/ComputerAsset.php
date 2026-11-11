@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ComputerAssetStatus;
 use App\Enums\ComputerAssetType;
+use Database\Factories\ComputerAssetFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
