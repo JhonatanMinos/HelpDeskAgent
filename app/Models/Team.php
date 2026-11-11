@@ -41,6 +41,9 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, Store> $stores Tiendas pertenecientes al equipo.
  * @property-read Collection<int, Project> $projects Proyectos pertenecientes al equipo.
  * @property-read Collection<int, Ticket> $tickets Tickets pertenecientes al equipo.
+ * @property-read Collection<int, Employee> $employees Empleados inventariados en el equipo.
+ * @property-read Collection<int, ComputerAsset> $computerAssets Equipos de cómputo inventariados.
+ * @property-read Collection<int, EmailAccount> $emailAccounts Cuentas de correo inventariadas.
  */
 #[Fillable(['name', 'slug', 'is_personal'])]
 class Team extends Model
@@ -127,6 +130,24 @@ class Team extends Model
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class);
+    }
+
+    /** @return HasMany<Employee, $this> */
+    public function employees(): HasMany
+    {
+        return $this->hasMany(Employee::class);
+    }
+
+    /** @return HasMany<ComputerAsset, $this> */
+    public function computerAssets(): HasMany
+    {
+        return $this->hasMany(ComputerAsset::class);
+    }
+
+    /** @return HasMany<EmailAccount, $this> */
+    public function emailAccounts(): HasMany
+    {
+        return $this->hasMany(EmailAccount::class);
     }
 
     /**

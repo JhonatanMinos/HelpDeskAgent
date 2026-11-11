@@ -42,6 +42,8 @@ use Illuminate\Support\Carbon;
  * @property-read Team|null $team Equipo propietario de la tienda.
  * @property-read Collection<int, Device> $device Dispositivos registrados en la tienda.
  * @property-read Collection<int, Ticket> $tickets Tickets asociados a la tienda.
+ * @property-read Collection<int, Employee> $employees Empleados inventariados en la tienda.
+ * @property-read Collection<int, ComputerAsset> $computerAssets Equipos de cómputo inventariados en la tienda.
  * @property-read Collection<int, PingLog> $pingLogs Resultados de conectividad asociados a la tienda.
  * @property-read array<string, string> $device_ips IP calculada para cada clave de dispositivo admitida.
  */
@@ -73,6 +75,18 @@ class Store extends Model
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class);
+    }
+
+    /** @return HasMany<Employee, $this> */
+    public function employees(): HasMany
+    {
+        return $this->hasMany(Employee::class);
+    }
+
+    /** @return HasMany<ComputerAsset, $this> */
+    public function computerAssets(): HasMany
+    {
+        return $this->hasMany(ComputerAsset::class);
     }
 
     private function baseNetworkOctets(): string
