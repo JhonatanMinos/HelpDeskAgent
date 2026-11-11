@@ -24,7 +24,6 @@ use Laravel\Fortify\Features;
  *      contenedor de dependencias solo existe una vez que la aplicación fue
  *      construida.
  */
-
 abstract class TestCase extends BaseTestCase
 {
     // Salto condicional por funcionalidad de Fortify. `Features::enabled()`
