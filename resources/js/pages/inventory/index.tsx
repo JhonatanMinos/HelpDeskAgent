@@ -62,7 +62,7 @@ interface FilterState {
 	status: string;
 	type: string;
 	store_id: string;
-	employee_id: string;
+	assigned_employee_id: string;
 }
 
 interface PageProps extends InertiaPageProps {
@@ -124,8 +124,8 @@ function toQuery(state: FilterState): Record<string, string> {
 		query.store_id = state.store_id;
 	}
 
-	if (state.employee_id) {
-		query.employee_id = state.employee_id;
+	if (state.assigned_employee_id) {
+		query.assigned_employee_id = state.assigned_employee_id;
 	}
 
 	return query;
@@ -409,7 +409,7 @@ export default function InventoryIndex() {
 		status: filters.status ?? '',
 		type: filters.type ?? '',
 		store_id: filters.store_id ?? '',
-		employee_id: filters.employee_id ?? '',
+		assigned_employee_id: filters.assigned_employee_id ?? '',
 	}));
 	const [searchInput, setSearchInput] = useState(filters.search ?? '');
 	const isFirstRender = useRef(true);
@@ -446,7 +446,7 @@ export default function InventoryIndex() {
 
 	const clearFilters = () => {
 		setSearchInput('');
-		setFilterState({ search: '', status: '', type: '', store_id: '', employee_id: '' });
+		setFilterState({ search: '', status: '', type: '', store_id: '', assigned_employee_id: '' });
 	};
 
 	// Los filtros ya aplicados deciden el estado vacío: el inventario puede
@@ -456,7 +456,7 @@ export default function InventoryIndex() {
 		Boolean(filterState.status) ||
 		Boolean(filterState.type) ||
 		Boolean(filterState.store_id) ||
-		Boolean(filterState.employee_id);
+		Boolean(filterState.assigned_employee_id);
 
 	const hasActiveFilters = hasAppliedFilters || Boolean(searchInput);
 
@@ -618,14 +618,17 @@ export default function InventoryIndex() {
 							</div>
 
 							<div>
-								<label htmlFor="inventory-filter-employee_id" className="text-sm font-medium">
+								<label
+									htmlFor="inventory-filter-assigned_employee_id"
+									className="text-sm font-medium"
+								>
 									Responsable
 								</label>
 								<select
-									id="inventory-filter-employee_id"
+									id="inventory-filter-assigned_employee_id"
 									className={SELECT_CLASS}
-									value={filterState.employee_id}
-									onChange={(event) => updateFilter('employee_id', event.target.value)}
+									value={filterState.assigned_employee_id}
+									onChange={(event) => updateFilter('assigned_employee_id', event.target.value)}
 								>
 									<option value="">Todos los responsables</option>
 									{employees.map((employee) => (

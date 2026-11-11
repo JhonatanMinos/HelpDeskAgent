@@ -39,7 +39,7 @@ class InventoryController extends Controller
             'status',
             'type',
             'store_id',
-            'employee_id',
+            'assigned_employee_id',
         ]);
 
         $assets = ComputerAsset::query()
@@ -55,7 +55,7 @@ class InventoryController extends Controller
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
             ->when($filters['store_id'] ?? null, fn ($query, $storeId) => $query->where('store_id', $storeId))
-            ->when($filters['employee_id'] ?? null, fn ($query, $employeeId) => $query->where('assigned_employee_id', $employeeId))
+            ->when($filters['assigned_employee_id'] ?? null, fn ($query, $employeeId) => $query->where('assigned_employee_id', $employeeId))
             ->latest()
             ->paginate(12)
             ->withQueryString();

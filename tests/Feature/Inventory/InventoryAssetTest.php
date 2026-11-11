@@ -384,7 +384,7 @@ class InventoryAssetTest extends TestCase
             ['status', ComputerAssetStatus::Assigned->value, $beta->id],
             ['type', ComputerAssetType::Printer->value, $beta->id],
             ['store_id', $store->id, $alpha->id],
-            ['employee_id', $employee->id, $beta->id],
+            ['assigned_employee_id', $employee->id, $beta->id],
         ];
 
         $this->actingAs($user)
