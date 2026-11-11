@@ -22,9 +22,9 @@ use Laravel\Fortify\Features;
  *   3. Un reseteo válido cambia la contraseña y no deja a nadie autenticado.
  *   4. Un token inválido produce un error de validación y no modifica nada.
  *
- * Los cuatro invariantes solo se ejercitan si la feature de reseteo está
- * habilitada en config/fortify.php: en una configuración donde esté apagada,
- * el archivo entero queda omitido y el contrato no se verifica.
+ * Estos invariantes solo se ejercitan si la feature de reseteo está habilitada
+ * en config/fortify.php: con la feature apagada el beforeEach omite el archivo
+ * entero y el contrato queda sin verificar.
  */
 
 // Las rutas de reseteo solo existen si la feature está habilitada en

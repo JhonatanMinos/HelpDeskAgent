@@ -12,9 +12,9 @@ use Laravel\Fortify\Features;
  * alcanzarse en ese estado, y el login pendiente queda identificado en la
  * sesión mediante la clave login.id.
  *
- * Los invariantes de este archivo solo se ejercitan si la feature de segundo
- * factor está habilitada en config/fortify.php; con la feature apagada el
- * archivo completo queda omitido y el contrato no se verifica.
+ * Estos invariantes solo se ejercitan si la feature de segundo factor está
+ * habilitada en config/fortify.php: con la feature apagada el beforeEach omite
+ * el archivo entero y el contrato queda sin verificar.
  *
  * Invariantes que este archivo fija:
  *

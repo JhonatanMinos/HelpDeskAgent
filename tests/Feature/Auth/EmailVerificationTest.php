@@ -15,11 +15,12 @@ use Illuminate\Support\Facades\URL;
  *
  * Invariantes que este archivo fija:
  *
- *   1. Solo un enlace con hash e id correctos cambia el estado.
+ *   1. Solo un enlace firmado, con hash e id correctos, cambia el estado.
  *   2. La transición emite el evento Verified exactamente una vez.
  *   3. Un usuario ya verificado no vuelve a ver el aviso ni reemite el evento.
  *   4. Tras verificar, el usuario aterriza en el dashboard de su propio equipo.
- *   5. Un usuario ya verificado que entra al aviso es devuelto al dashboard.
+ *   5. Un usuario ya verificado que entra al aviso es devuelto al dashboard
+ *      genérico, sin el segmento de equipo: son dos redirecciones distintas.
  */
 
 // Humo: un usuario sin verificar llega al aviso de verificación. Si esta
@@ -44,9 +45,9 @@ test('email can be verified', function () {
     // sin que los listeners reales envíen correos ni toquen la base.
     Event::fake();
 
-    // La firma temporal vence en 60 minutos: es el argumento de expiración que
-    // el middleware 'signed' valida cuando la URL trae ese parámetro. Sin él
-    // la URL sería válida pero no caducaría nunca.
+    // La URL se firma para que el middleware 'signed' la acepte y rechace
+    // cualquier otra. El argumento de 60 minutos es lo que le agrega
+    // vencimiento: sin él la URL firmada sería válida pero no caducaría nunca.
     $verificationUrl = URL::temporarySignedRoute(
         'verification.verify',
         now()->addMinutes(60),
