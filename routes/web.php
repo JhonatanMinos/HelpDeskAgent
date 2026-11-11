@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KanbanController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\StoreController;
@@ -47,6 +48,22 @@ Route::prefix('{current_team}')
 
         Route::resource('tickets', TicketController::class)->names('tickets');
         Route::post('tickets/{ticket}/comments', [TicketCommentController::class, 'store'])->name('tickets.comments.store');
+
+        Route::prefix('inventory')->name('inventory.')->group(function () {
+            Route::get('/', [InventoryController::class, 'index'])->name('index');
+            Route::post('/', [InventoryController::class, 'store'])->name('store');
+            Route::get('assets/{computerAsset}', [InventoryController::class, 'show'])->name('show');
+            Route::patch('assets/{computerAsset}', [InventoryController::class, 'update'])->name('update');
+            Route::delete('assets/{computerAsset}', [InventoryController::class, 'destroy'])->name('destroy');
+
+            Route::post('employees', [InventoryController::class, 'storeEmployee'])->name('employees.store');
+            Route::patch('employees/{employee}', [InventoryController::class, 'updateEmployee'])->name('employees.update');
+            Route::delete('employees/{employee}', [InventoryController::class, 'destroyEmployee'])->name('employees.destroy');
+
+            Route::post('email-accounts', [InventoryController::class, 'storeEmailAccount'])->name('email-accounts.store');
+            Route::patch('email-accounts/{emailAccount}', [InventoryController::class, 'updateEmailAccount'])->name('email-accounts.update');
+            Route::delete('email-accounts/{emailAccount}', [InventoryController::class, 'destroyEmailAccount'])->name('email-accounts.destroy');
+        });
     });
 
 Route::middleware(['auth'])->group(function () {
