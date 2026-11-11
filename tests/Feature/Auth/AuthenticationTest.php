@@ -25,7 +25,7 @@ use Laravel\Passkeys\Contracts\PasskeyLoginResponse;
  *   2. Un login fallido deja al visitante como invitado, sin sesión parcial.
  *   3. Con segundo factor configurado, la contraseña por sí sola no abre
  *      sesión: solo deja al usuario en estado "challenged".
- *   4. Cerrar sesión invalida la sesión y renueva el token CSRF.
+ *   4. Cerrar sesión deja al usuario como visitante.
  *   5. Los intentos de login se limitan por combinación de correo e IP.
  */
 
@@ -100,7 +100,7 @@ test('passkey login response redirects to the current team dashboard', function 
 });
 
 // Con segundo factor activo, la contraseña no alcanza. La etapa
-// RedirectsIfTwoFactorAuthenticatable del pipeline corre antes de
+// RedirectIfTwoFactorAuthenticatable del pipeline corre antes de
 // AttemptToAuthenticate: valida la credencial, deja el id del usuario en la
 // sesión y corta el login. Por eso el test comprueba que sigue siendo
 // invitado y que el id quedó guardado, en vez de una sesión completa.
@@ -147,9 +147,8 @@ test('users can not authenticate with invalid password', function () {
     $this->assertGuest();
 });
 
-// El logout no solo olvida al usuario: el guard borra la sesión, y además la
-// sesión se invalida y se regenera el token CSRF, de modo que una pestaña
-// abierta con el token anterior no pueda reenviar formularios.
+// El logout no solo olvida al usuario: el guard borra la sesión, de modo que
+// la petición siguiente ya no lo reconoce como autenticado.
 test('users can logout', function () {
     $user = User::factory()->create();
 
@@ -161,8 +160,9 @@ test('users can logout', function () {
 
 // La clave del limitador es el hash de "login" + correo + IP, porque el
 // middleware de throttling hashea la clave del limitador con nombre. Se
-// precargan los cinco intentos por minuto tolerados para simular la cuenta ya
-// bloqueada: el intento siguiente debe responder 429 sin importar si la
+// precargan los cinco intentos por minuto tolerados —el límite que define
+// RateLimiter::for('login') en FortifyServiceProvider— para simular la cuenta
+// ya bloqueada: el intento siguiente debe responder 429 sin importar si la
 // contraseña es correcta.
 test('users are rate limited', function () {
     $user = User::factory()->create();
