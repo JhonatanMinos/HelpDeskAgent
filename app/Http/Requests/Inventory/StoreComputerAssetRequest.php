@@ -28,9 +28,22 @@ class StoreComputerAssetRequest extends FormRequest
         return InventoryRules::forComputerAsset(
             $team,
             false,
-            $this->input('status'),
+            // Solo un texto puede ser un estado: un valor no escalar (por
+            // ejemplo un objeto JSON) debe caer en la regla `in:` y devolver
+            // 422, no romper la construcción de las reglas con un TypeError.
+            $this->stringInput('status'),
             $this->effectiveAssigneeId(),
         );
+    }
+
+    /**
+     * Un input de texto del payload, o null si no viene o no es un texto.
+     */
+    protected function stringInput(string $key): ?string
+    {
+        $value = $this->input($key);
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /**

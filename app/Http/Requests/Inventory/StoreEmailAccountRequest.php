@@ -28,9 +28,22 @@ class StoreEmailAccountRequest extends FormRequest
         return InventoryRules::forEmailAccount(
             $team,
             false,
-            $this->input('type'),
+            // Solo un texto puede ser un tipo: un valor no escalar debe caer en
+            // la regla `in:` y devolver 422, no romper la construcción de las
+            // reglas con un TypeError.
+            $this->stringInput('type'),
             $this->effectiveOwnerId(),
         );
+    }
+
+    /**
+     * Un input de texto del payload, o null si no viene o no es un texto.
+     */
+    protected function stringInput(string $key): ?string
+    {
+        $value = $this->input($key);
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /**
