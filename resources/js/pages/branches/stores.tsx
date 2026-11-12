@@ -100,6 +100,7 @@ export default function StoreDashboard({ pendingInvitations = [] }: PageProps) {
 						onSearchChange={setSearch}
 						onRefresh={handleRefreshAll}
 						refreshing={refreshing}
+						currentTeamSlug={currentTeam.slug}
 					/>
 				</section>
 

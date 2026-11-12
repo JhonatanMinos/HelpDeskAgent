@@ -1,24 +1,40 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
 	ArrowLeft,
 	CreditCard,
 	Fingerprint,
 	Loader2,
 	MapPin,
+	Pencil,
 	Printer,
 	Radar,
 	Router,
 	Server,
+	Trash2,
 	Wifi,
 	WifiOff,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from '@/components/ui/dialog';
 import { useCurrentTeam } from '@/hooks/use-current-team';
 import { useStatePing } from '@/hooks/use-store-ping';
 import { NetworkTopology } from '@/pages/branches/network-topology';
-import { index as branches, show as showBranch } from '@/routes/branches';
+import {
+	index as branches,
+	destroy as destroyBranch,
+	edit as editBranch,
+	show as showBranch,
+} from '@/routes/branches';
 
 type DeviceKey = 'vpn' | 'checador' | 'servidor' | 'caja_1' | 'caja_2';
 type DeviceNode = {
@@ -96,10 +112,63 @@ function StatusBadge({ status }: { status: StoreDetail['status'] }) {
 	);
 }
 
+function ConfirmDelete({
+	open,
+	title,
+	description,
+	processing,
+	onCancel,
+	onConfirm,
+}: {
+	open: boolean;
+	title: string;
+	description: string;
+	processing: boolean;
+	onCancel: () => void;
+	onConfirm: () => void;
+}) {
+	return (
+		<Dialog open={open} onOpenChange={(next) => !next && !processing && onCancel()}>
+			<DialogContent className="sm:max-w-md">
+				<DialogHeader>
+					<DialogTitle>{title}</DialogTitle>
+					<DialogDescription>{description}</DialogDescription>
+				</DialogHeader>
+				<DialogFooter>
+					<Button type="button" variant="outline" disabled={processing} onClick={onCancel}>
+						Cancelar
+					</Button>
+					<Button type="button" variant="destructive" disabled={processing} onClick={onConfirm}>
+						Eliminar
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
 export default function ShowStore({ store, deviceIps, printers, recentPings }: PageProps) {
 	const currentTeam = useCurrentTeam();
 	const { pingStore, isPinging } = useStatePing(currentTeam.slug);
 	const pinging = isPinging(store.id);
+	const [confirmingDelete, setConfirmingDelete] = useState(false);
+	const [deleting, setDeleting] = useState(false);
+
+	// Retirar una sucursal es decisión del dueño del equipo: el backend
+	// responde 403 a los demás roles, así que la vista ni siquiera ofrece la
+	// acción a quien no puede ejecutarla.
+	const canDelete = usePage().props.currentTeam?.role === 'owner';
+
+	const remove = () => {
+		router.delete(destroyBranch({ current_team: currentTeam.slug, branch: store.id }).url, {
+			preserveScroll: true,
+			onStart: () => setDeleting(true),
+			onFinish: () => {
+				setDeleting(false);
+				setConfirmingDelete(false);
+			},
+		});
+	};
 
 	const latestPingsByDevice = recentPings.reduce<Record<string, PingHistoryRow>>((acc, ping) => {
 		if (ping.device_label && !acc[ping.device_label]) {
@@ -156,10 +225,30 @@ export default function ShowStore({ store, deviceIps, printers, recentPings }: P
 						</div>
 					</div>
 
-					<Button onClick={() => pingStore(store.id)} disabled={pinging} aria-busy={pinging}>
-						{pinging ? <Loader2 className="animate-spin" size={16} /> : <Radar size={16} />}
-						{pinging ? 'Comprobando...' : 'Comprobar conexión'}
-					</Button>
+					<div className="flex flex-wrap items-center gap-2">
+						<Button variant="outline" asChild>
+							<Link href={editBranch({ current_team: currentTeam.slug, branch: store.id }).url}>
+								<Pencil size={16} />
+								Editar
+							</Link>
+						</Button>
+
+						{canDelete && (
+							<Button
+								variant="outline"
+								className="text-destructive hover:text-destructive"
+								onClick={() => setConfirmingDelete(true)}
+							>
+								<Trash2 size={16} />
+								Eliminar
+							</Button>
+						)}
+
+						<Button onClick={() => pingStore(store.id)} disabled={pinging} aria-busy={pinging}>
+							{pinging ? <Loader2 className="animate-spin" size={16} /> : <Radar size={16} />}
+							{pinging ? 'Comprobando...' : 'Comprobar conexión'}
+						</Button>
+					</div>
 				</div>
 
 				<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-5 py-3 text-xs text-muted-foreground">
@@ -265,6 +354,15 @@ export default function ShowStore({ store, deviceIps, printers, recentPings }: P
 						</CardContent>
 					</Card>
 				</div>
+
+				<ConfirmDelete
+					open={confirmingDelete}
+					title="Eliminar sucursal"
+					description="Se eliminará la sucursal del equipo. Sus dispositivos y su historial se conservan, pero las personas y los equipos que estaban ahí quedan sin sucursal. Esta acción no se puede deshacer."
+					processing={deleting}
+					onCancel={() => setConfirmingDelete(false)}
+					onConfirm={remove}
+				/>
 			</div>
 		</>
 	);

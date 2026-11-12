@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { EllipsisVertical, Eye, Loader2, Radar } from 'lucide-react';
+import { EllipsisVertical, Eye, Loader2, Pencil, Radar } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,7 +10,7 @@ import {
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useStatePing } from '@/hooks/use-store-ping';
-import { show as showBranch } from '@/routes/branches';
+import { edit as editBranch, show as showBranch } from '@/routes/branches';
 import type { Store } from '@/types';
 
 export function getStoreColumns(currentTeamSlug: string): ColumnDef<Store>[] {
@@ -114,6 +114,19 @@ function StoreRowActions({ store, currentTeamSlug }: { store: Store; currentTeam
 					>
 						{pinging ? <Loader2 className="animate-spin" size={14} /> : <Radar size={14} />}
 						{pinging ? 'Comprobando...' : 'Comprobar conexión'}
+					</DropdownMenuItem>
+					<DropdownMenuItem asChild>
+						<Link
+							href={
+								editBranch({
+									current_team: currentTeamSlug,
+									branch: store.id,
+								}).url
+							}
+						>
+							<Pencil size={14} />
+							Editar
+						</Link>
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>
