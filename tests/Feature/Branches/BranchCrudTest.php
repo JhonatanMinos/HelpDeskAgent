@@ -278,6 +278,55 @@ class BranchCrudTest extends TestCase
     }
 
     /**
+     * La IP base tiene que ser una IPv4 y no puede apuntar a la red interna del
+     * servidor que corre la app.
+     *
+     * De la IP base se derivan las cinco IPs de los dispositivos de la
+     * sucursal, y esas IPs son el destino de los diagnósticos de red —un
+     * `ping` y una conexión al puerto de impresión—. Como el formulario de
+     * alta y el de edición la hacen escribible, hace falta una garantía de
+     * que no puede apuntar a loopback, a la dirección de enlace local —que
+     * incluye el endpoint de metadatos de los proveedores de nube— ni a la
+     * dirección no asignada.
+     *
+     * Una red privada sí es legítima: es donde vive una sucursal.
+     */
+    public function test_the_base_ip_must_be_an_ipv4_address_outside_the_server_internal_network(): void
+    {
+        [$user, $team] = $this->userAndTeam();
+        $before = $this->storesState();
+
+        $rejected = [
+            'not-an-ip',
+            '192.168.1',
+            '192.168.1.100.5',
+            '127.0.0.1',
+            '127.10.20.30',
+            '169.254.169.254',
+            '0.0.0.0',
+        ];
+
+        foreach ($rejected as $baseIp) {
+            $this->actingAs($user)
+                ->postJson(route('branches.store', ['current_team' => $team->slug]), [
+                    ...$this->validPayload(),
+                    'base_ip' => $baseIp,
+                ])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('base_ip');
+        }
+
+        // Una red privada es el caso normal de una sucursal y tiene que pasar.
+        $this->actingAs($user)
+            ->postJson(route('branches.store', ['current_team' => $team->slug]), [
+                ...$this->validPayload(),
+                'base_ip' => '10.20.30.100',
+            ])->assertRedirect();
+
+        $this->assertNotSame($before, $this->storesState());
+    }
+
+    /**
      * La empresa solo admite los segmentos que el esquema declara.
      *
      * Se prueban los dos valores válidos y dos inválidos. Los válidos no
