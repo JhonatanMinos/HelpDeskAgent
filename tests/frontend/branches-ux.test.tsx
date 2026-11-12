@@ -15,7 +15,13 @@ test('branch statistics preserve actual totals and company breakdown', () => {
 
 test('branch search has a label and refresh reports its pending state', () => {
 	const html = renderToStaticMarkup(
-		<StoreToolbar search="Central" onSearchChange={() => {}} onRefresh={() => {}} refreshing />
+		<StoreToolbar
+			search="Central"
+			onSearchChange={() => {}}
+			onRefresh={() => {}}
+			refreshing
+			currentTeamSlug="demo-team"
+		/>
 	);
 	expect(html).toContain('aria-label="Buscar sucursal"');
 	expect(html).toContain('Central');
