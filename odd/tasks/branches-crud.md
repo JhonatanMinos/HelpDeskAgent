@@ -44,4 +44,14 @@ L2 — 2026-11-12 — Investigation widened the scope. `Route::resource('branche
 
 L3 — 2026-11-12 — The soft-delete follow-up is answered by implementing the delete itself (S6+S7) rather than by patching the dangling references: there was no way to delete a branch at all, so there was nothing to release. The delete releases the inventory references in the same transaction, which is the same shape `deleteEmployee` already has.
 
+L4 — 2026-11-12 — The native review of the backend slice approved it with no blocking finding; the two CRITICAL findings it raised (no tests, no reachable routes) were refuted because the tests and the route registration live in the sibling commits of the same slice. One review finding was a real regression introduced by this change and was fixed: `base_ip` became user-writable and it is the source of the five device IPs that the ping and print diagnostics target, so it is now validated as an IPv4 address and rejected when it points at loopback, link-local or the unassigned range. Private ranges stay valid because that is where a branch lives. Committed `85145ab`.
+
+## Open follow-ups
+
+- The global uniqueness of `store_code` is a cross-tenant existence oracle: the validation error tells a member that a code exists even when it belongs to another team. The rule reproduces the schema, which declares the column `unique()` over the whole table, so changing it needs a migration and a decision about the physical code format.
+- `branches.destroy` is a soft delete with no restore path in the UI. The row and its history survive, but nothing brings a branch back.
+- The `stores` columns `address`, `neighborhood`, `city`, `postal_code` and `state` are NOT NULL without a default, so a form that omits them writes empty strings instead of null. The schema and the spec disagree on whether they are optional.
+- `tsconfig.json` only includes `resources/js/**`, so `bun run types:check` never type-checks `tests/frontend/`. A type error in a frontend test stays invisible until that file is checked explicitly.
+- `php artisan wayfinder:generate` without `--with-form` drops the `.form` route variants and leaves 18 TypeScript errors in files unrelated to the change. The repo's own `vite.config.ts` uses `formVariants: true`, so the correct regeneration is `--with-form`.
+
 Prior decisions carried over from this repo: the team is part of the resource identity, so cross-team access answers 404 rather than 403; every mutation validates its cross-record references against the current team before writing; the frontend renders Inertia pages, never a separate REST API; destructive actions on shared resources are gated by role; explanatory comments in test files are neutral/professional Spanish while identifiers stay in English.
